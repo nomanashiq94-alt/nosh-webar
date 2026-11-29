@@ -1103,21 +1103,24 @@ function openRestaurantQR(restaurant,url){
  const heading=document.createElement('h2');heading.textContent='Restaurant QR card';
  const status=document.createElement('p');status.setAttribute('role','status');
  const link=document.createElement('a');link.href=url;link.textContent=url;link.target='_blank';link.rel='noopener noreferrer';link.style.overflowWrap='anywhere';
- const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=1600;canvas.style.cssText='width:100%;max-width:320px;display:block;margin:12px auto';
+ const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=1800;canvas.style.cssText='width:100%;max-width:320px;display:block;margin:12px auto';
  const close=document.createElement('button');close.textContent='Close';close.onclick=()=>dialog.close();
  const download=document.createElement('button');download.textContent='Download PNG';download.disabled=true;
  const print=document.createElement('button');print.textContent='Print card';print.disabled=true;
- dialog.append(heading,link,canvas,status,download,print,close);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();
+ const copy=document.createElement('button');copy.textContent='Copy Menu Link';copy.onclick=async()=>{try{await navigator.clipboard.writeText(url);status.textContent='Menu link copied.';}catch{status.textContent='Copy unavailable. Select the menu link above manually.';}};
+ dialog.append(heading,link,copy,canvas,status,download,print,close);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();
  try{
  if(typeof QRCode!=='function')throw Error('QR library could not load. Refresh and retry.');
  const qrHost=document.createElement('div');new QRCode(qrHost,{text:url,width:800,height:800,colorDark:'#000000',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
  const qr=qrHost.querySelector('canvas');if(!qr)throw Error('QR canvas unavailable.');
- const ctx=canvas.getContext('2d');ctx.fillStyle='#0f172a';ctx.fillRect(0,0,1200,1600);ctx.fillStyle='#38bdf8';ctx.fillRect(0,0,1200,20);
+ const ctx=canvas.getContext('2d');ctx.fillStyle='#0f172a';ctx.fillRect(0,0,1200,1800);ctx.fillStyle='#38bdf8';ctx.fillRect(0,0,1200,20);
  ctx.textAlign='center';ctx.fillStyle='#ffffff';ctx.font='bold 64px sans-serif';ctx.fillText(restaurant.name,600,180,1060);
  ctx.font='bold 84px sans-serif';ctx.fillText('SCAN TO ORDER',600,330,1060);
  ctx.fillStyle='#ffffff';ctx.fillRect(100,420,1000,1000);ctx.imageSmoothingEnabled=false;ctx.drawImage(qr,200,520,800,800);
  ctx.fillStyle='#ffffff';ctx.font='36px sans-serif';ctx.fillText('Explore menu • View in 3D • Order',600,1490,1080);
- ctx.fillStyle='#94a3b8';ctx.font='28px sans-serif';ctx.fillText('Powered by ARMenu',600,1550);
+ ctx.fillStyle='#94a3b8';ctx.font='30px sans-serif';ctx.fillText('Or open this link in your browser',600,1550);
+ ctx.fillStyle='#ffffff';ctx.font='bold 36px sans-serif';const parsed=new URL(url);const display=parsed.host+parsed.pathname+parsed.search+parsed.hash;const lines=display.length>58?[parsed.host+parsed.pathname,parsed.search+parsed.hash]:[display];lines.forEach((line,i)=>ctx.fillText(line,600,1610+i*48,1080));
+ ctx.fillStyle='#94a3b8';ctx.font='28px sans-serif';ctx.fillText('Powered by ARMenu',600,1750);
  download.disabled=false;print.disabled=false;status.textContent='Scan-test before printing. Same QR for every table.';
  download.onclick=()=>{const a=document.createElement('a');a.download=restaurant.slug+'-qr-card.png';a.href=canvas.toDataURL('image/png');a.click();};
  print.onclick=()=>{const w=window.open('','_blank');if(!w){status.textContent='Allow pop-ups or download the PNG to print.';return;}const img=w.document.createElement('img');img.style.cssText='display:block;width:90mm;height:auto;margin:10mm auto';img.onload=()=>w.print();w.document.body.append(img);img.src=canvas.toDataURL('image/png');};
