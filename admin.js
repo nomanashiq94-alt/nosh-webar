@@ -41,6 +41,7 @@ async function chooseAdminRestaurant(id) {
   adminRestaurantId = id;
   document.getElementById('admin-form').classList.add('hidden');
   menuItems = [];
+  document.getElementById('admin-ar-quota').textContent='Loading package…';
   renderAdminList();
   await loadMenu();
   if(requestEpoch===adminEpoch&&adminRestaurantId===id)adminMessage('Managing: ' + select.selectedOptions[0].textContent);
@@ -55,10 +56,13 @@ async function loadMenu() {
   if (!adminAuthorized || !adminRestaurantId) return;
   const epoch = adminEpoch;
   const restaurantId = adminRestaurantId;
-  const { data, error } = await adminDb.from('menu_items').select('*').eq('restaurant_id',restaurantId).order('sort_order').order('id');
+  const [{data,error},pkg]=await Promise.all([adminDb.from('menu_items').select('*').eq('restaurant_id',restaurantId).order('sort_order').order('id'),adminDb.from('restaurants').select('package_code,ar_dish_limit').eq('id',restaurantId).single()]);
   if (epoch !== adminEpoch || restaurantId !== adminRestaurantId) return;
   if (error) throw error;
   menuItems = data.map(item => ({ ...item, price: Number(item.price) }));
+  const counter=document.getElementById('admin-ar-quota');
+  const used=menuItems.filter(i=>i.modelUrl||i.usdzUrl||Object.values(i.sizes||{}).some(s=>s?.usdzUrl)).length;
+  counter.textContent=pkg.error?'AR allowance unavailable':pkg.data.package_code==='legacy'?'Legacy — '+used+' AR dishes':pkg.data.package_code==='premium'?'Premium AR — '+used+'/'+pkg.data.ar_dish_limit+' dishes used':'3D/AR not included in '+pkg.data.package_code+' package';
   renderAdminList();
 }
 
