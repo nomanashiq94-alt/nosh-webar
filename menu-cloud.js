@@ -10,11 +10,13 @@ async function refreshOrderingStatus() {
   try {
     const [{data,error}, config] = await Promise.all([
       menuDb.rpc('get_restaurant_ordering_status', {p_restaurant_id:activeRestaurantId}),
-      menuDb.from('restaurants').select('table_count,tax_percent,service_charge_percent,cash_enabled,card_enabled,customer_name_required,customer_phone_required').eq('id',activeRestaurantId).eq('status','active').single()
+      menuDb.from('restaurants').select('table_count,tax_percent,service_charge_percent,cash_enabled,card_enabled,customer_name_required,customer_phone_required,package_code,ar_dish_limit').eq('id',activeRestaurantId).eq('status','active').single()
     ]);
     if (ticket !== statusRequest) return;
     if (error || typeof data !== 'boolean') throw error || Error('Invalid ordering status');
     if(config.error || !config.data) throw config.error || Error('Settings unavailable');
+    window.NOSH_PACKAGE = config.data.package_code;
+    window.NOSH_AR_LIMIT = config.data.ar_dish_limit;
     applySettings(config.data);
     setOrderingState(data ? 'allowed' : 'blocked');
   } catch (error) {
@@ -40,9 +42,17 @@ async function loadMenu() {
   if (error || !Array.isArray(data)) { menuMessage('Menu unavailable · retrying'); return; }
   if (!navigator.onLine) return;
   menuMessage('Menu connected');
-  const signature = JSON.stringify(data);
+  let used=0;
+  const visibleData=data.map(i=>{
+    const code=window.NOSH_PACKAGE;
+    if(code==='legacy')return i;
+    const hasModel=Boolean(i.modelUrl||i.usdzUrl);
+    if(code==='premium'&&hasModel&&used<Number(window.NOSH_AR_LIMIT)){used++;return i;}
+    return {...i,modelUrl:null,usdzUrl:null};
+  });
+  const signature = JSON.stringify(visibleData);
   if (menuReady && signature === lastMenuSignature) return;
-  menuItems = data.map(i => ({...i,price:Number(i.price)}));
+  menuItems = visibleData.map(i => ({...i,price:Number(i.price)}));
   lastMenuSignature = signature;
   menuReady = true; paintMenu();
 }
