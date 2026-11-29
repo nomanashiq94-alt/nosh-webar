@@ -46,9 +46,9 @@ async function loadMenu() {
   const visibleData=data.map(i=>{
     const code=window.NOSH_PACKAGE;
     if(code==='legacy')return i;
-    const hasModel=Boolean(i.modelUrl||i.usdzUrl);
+    const hasModel=Boolean(i.modelUrl||i.usdzUrl||Object.values(i.sizes||{}).some(s=>s?.usdzUrl));
     if(code==='premium'&&hasModel&&used<Number(window.NOSH_AR_LIMIT)){used++;return i;}
-    return {...i,modelUrl:null,usdzUrl:null};
+    return {...i,modelUrl:null,usdzUrl:null,sizes:Object.fromEntries(Object.entries(i.sizes||{}).map(([k,s])=>[k,{...s,usdzUrl:null}]))};
   });
   const signature = JSON.stringify(visibleData);
   if (menuReady && signature === lastMenuSignature) return;
