@@ -107,6 +107,7 @@ button:hover:not(:disabled){filter:brightness(1.12)}
         <select id="admin-restaurant" class="admin-input" onchange="chooseAdminRestaurant(this.value).catch(e=>adminMessage(e.message))"></select>
       </label>
       <div id="admin-tools" class="hidden flex gap-2 flex-wrap"><button onclick="newItem()" class="bg-amber-500 text-slate-950 rounded-lg px-3 py-2 font-bold text-xs">+ New Dish</button><button onclick="exportMenu()" class="bg-slate-700 rounded-lg px-3 py-2 text-xs">Export JSON</button></div>
+      <p id="admin-ar-quota" class="text-sm font-semibold" role="status"></p>
       <div id="admin-list" class="space-y-2"></div>
       <form id="admin-form" onsubmit="saveItem(event)" class="hidden space-y-3 border-t border-slate-700 pt-4">
         <h3 id="editor-title" class="font-bold">Dish editor</h3>
@@ -152,6 +153,6 @@ button:hover:not(:disabled){filter:brightness(1.12)}
     <span id="toast-message">Item added to cart!</span>
   </div>
 
-  <script src="admin.js?v=72-food-images"></script>
+  <script src="admin.js?v=88-quota"></script>
 </body>
 </html>
