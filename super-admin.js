@@ -134,7 +134,7 @@ async function refreshBillingOverview(restaurants, pending=fetchBillingOverview(
 
 async function refreshRestaurants() {
   const sessionEpoch=epoch;
-  const [{data,error},billing] = await Promise.all([db.from('restaurants').select('id,name,slug,status,created_at,logo_url,primary_color,secondary_color').order('created_at',{ascending:false}),fetchBillingOverview()]);
+  const [{data,error},billing] = await Promise.all([db.from('restaurants').select('id,name,slug,status,created_at,logo_url,primary_color,secondary_color,package_code,ar_dish_limit').order('created_at',{ascending:false}),fetchBillingOverview()]);
   if(sessionEpoch!==epoch)return;
   if (error) throw error;
   const list = $('restaurants'); list.replaceChildren();
@@ -142,7 +142,7 @@ async function refreshRestaurants() {
   for (const r of data) {
     const li = document.createElement('li');
     const strong = document.createElement('strong'); strong.textContent = r.name;
-    const small = document.createElement('small'); small.textContent = ' · ' + r.slug + ' · ' + r.status;
+    const small = document.createElement('small'); small.textContent = ' · ' + r.slug + ' · ' + r.status + ' · ' + (r.package_code||'legacy');
     const edit = document.createElement('button'); edit.type = 'button';
     edit.className = 'restaurant-edit'; edit.textContent = 'Edit branding';
     edit.addEventListener('click', () => openBranding(r.id));
@@ -166,7 +166,8 @@ async function refreshRestaurants() {
     const security=document.createElement('button');security.type='button';security.textContent='Order security';security.onclick=()=>openOrderSecurity(r);
     const openMenu=document.createElement('a');openMenu.className='restaurant-edit';openMenu.textContent='Open menu';const menuUrl=new URL('./',location.href);menuUrl.searchParams.set('restaurant',r.slug);openMenu.href=menuUrl.href;openMenu.target='_blank';openMenu.rel='noopener noreferrer';
     const qr=document.createElement('button');qr.type='button';qr.textContent='QR card';qr.onclick=()=>openRestaurantQR(r,menuUrl.href);
-    li.append(strong, small, edit, manage, subscription, payments, settings, security, copy, openMenu,qr); list.append(li);
+    const pkg=document.createElement('button');pkg.type='button';pkg.textContent='Package Management';pkg.onclick=()=>openPackageManagement(r);
+    li.append(strong, small, edit, manage, subscription, payments, settings, security, copy, openMenu,qr,pkg); list.append(li);
   }
   filterRestaurants();
   await refreshBillingOverview(data || [],Promise.resolve(billing),sessionEpoch);
@@ -1165,3 +1166,17 @@ if($('theme-image-file')){
 }
 
 function strongStaffPassword(value){return typeof value==='string'&&value.length>=12&&new TextEncoder().encode(value).length<=72&&/[A-Z]/.test(value)&&/[a-z]/.test(value)&&/[0-9]/.test(value)&&/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>/?`~]/.test(value);}
+
+function openPackageManagement(r){
+ const dialog=document.createElement('dialog');dialog.style.cssText='max-width:460px;width:90%;padding:24px;border-radius:16px;background:#111124;color:#eeeef7;border:1px solid #393950';
+ const heading=document.createElement('h2');heading.textContent='Package Management — '+r.name;
+ const select=document.createElement('select');select.style.cssText='width:100%;margin:12px 0;padding:10px;background:#24243d;color:white';
+ const plans={legacy:['Legacy / Full Access',0,0],starter:['Starter',35000,3000],professional:['Professional',50000,5000],premium:['Premium AR',70000,7000]};
+ for(const [key,p] of Object.entries(plans))select.add(new Option(p[0],key));select.value=r.package_code||'legacy';
+ const info=document.createElement('p'),label=document.createElement('label');label.textContent='AR dish allowance (Premium only) ';
+ const limit=document.createElement('input');limit.type='number';limit.min='5';limit.max='500';limit.step='1';limit.value=String(r.ar_dish_limit||5);label.append(limit);
+ const update=()=>{const p=plans[select.value];info.textContent=select.value==='legacy'?'Existing full access': 'Setup: PKR '+p[1].toLocaleString()+' | Monthly: PKR '+p[2].toLocaleString()+' | '+(select.value==='starter'?'Menu only':select.value==='professional'?'Ordering and analytics':'Ordering, analytics and AR');label.hidden=select.value!=='premium';};select.onchange=update;update();
+ const save=document.createElement('button');save.textContent='Save package';const cancel=document.createElement('button');cancel.textContent='Cancel';cancel.onclick=()=>dialog.close();
+ const status=document.createElement('p');status.setAttribute('role','status');dialog.append(heading,select,info,label,status,save,cancel);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();
+ save.onclick=async()=>{const code=select.value,n=code==='premium'?Number(limit.value):code==='legacy'?5:0;if(!Number.isInteger(n)||n<0||n>500||(code==='premium'&&n<5)){status.textContent='Invalid allowance';return;}if(!confirm('Change package for '+r.name+'? Existing subscription fees will not change automatically.'))return;save.disabled=true;cancel.disabled=true;try{const {error}=await db.from('restaurants').update({package_code:code,ar_dish_limit:n}).eq('id',r.id).select('id').single();if(error)throw error;dialog.close();await refreshRestaurants();message('Package saved.');}catch(e){status.textContent=e.message;save.disabled=false;cancel.disabled=false;}};
+}
