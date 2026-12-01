@@ -241,6 +241,24 @@ function renderAdminList(){
     actions.append(edit,remove);row.append(info,actions);list.append(row);
   });
 }
+
+// Validate model containers before uploading; this does not rewrite physical scale.
+function validateARContainer(buffer,type){
+  const v=new DataView(buffer);
+  if(type==='model'){
+    if(v.byteLength<20||v.getUint32(0,true)!==0x46546c67||v.getUint32(4,true)!==2||v.getUint32(8,true)!==v.byteLength)throw Error('Invalid GLB 2.0 file. Export a binary glTF (.glb) model.');
+    const n=v.getUint32(12,true);
+    if(!n||n%4||20+n>v.byteLength||v.getUint32(16,true)!==0x4e4f534a)throw Error('GLB JSON chunk is invalid.');
+    let doc;try{doc=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,n)));}catch{throw Error('GLB JSON cannot be read.');}
+    if(doc.asset?.version!=='2.0'||!doc.meshes?.length)throw Error('GLB must contain a glTF 2.0 mesh.');
+    if([...(doc.buffers||[]),...(doc.images||[])].some(x=>x.uri&&!x.uri.startsWith('data:')))throw Error('GLB contains external assets. Export a self-contained GLB with textures.');
+    let offset=20+n;while(offset<v.byteLength){if(offset+8>v.byteLength)throw Error('Truncated GLB chunk.');const length=v.getUint32(offset,true);if(length%4||offset+8+length>v.byteLength)throw Error('Invalid GLB chunk length.');offset+=8+length;}
+  }else if(type==='usdz'){
+    if(v.byteLength<30||v.getUint32(0,true)!==0x04034b50)throw Error('Invalid USDZ archive.');
+    if(v.getUint16(8,true)!==0)throw Error('USDZ must use uncompressed ZIP entries. Export as USDZ, not a regular ZIP.');
+  }
+}
+
 async function saveItem(e){
   e.preventDefault();if(!adminAuthorized||!adminRestaurantId)return adminMessage('Select a restaurant first.');
   const get=k=>document.getElementById('edit-'+k).value.trim();
@@ -274,6 +292,7 @@ async function saveItem(e){
       document.getElementById('upload-status').textContent='Uploading '+type+'…';
       const mime=type==='model'?'model/gltf-binary':type==='usdz'?'model/vnd.usdz+zip':file.type;
       const uploadBody=type==='image'?file:await file.arrayBuffer();
+      if(type!=='image')validateARContainer(uploadBody,type);
       if(restaurantId!==adminRestaurantId||!adminAuthorized)throw Error('Restaurant changed; please save again.');
       const {error}=await adminDb.storage.from('menu-media').upload(path,uploadBody,{
         cacheControl:'31536000',upsert:false,contentType:mime
@@ -285,7 +304,7 @@ async function saveItem(e){
     for(const key of Object.keys(sizes))for(const type of ['model','usdz']){
       const file=document.getElementById('size-'+key+'-upload-'+type).files[0];if(!file)continue;
       const ext=type==='model'?'glb':'usdz';if(!file.name.toLowerCase().endsWith('.'+ext)||!file.size||file.size>50*1024*1024)throw Error('Invalid '+key+' '+ext+' file');
-      const body=await file.arrayBuffer();if(restaurantId!==adminRestaurantId||!adminAuthorized)throw Error('Restaurant changed; please save again.');
+      const body=await file.arrayBuffer();validateARContainer(body,type);if(restaurantId!==adminRestaurantId||!adminAuthorized)throw Error('Restaurant changed; please save again.');
       const path=restaurantId+'/'+id+'/'+crypto.randomUUID()+'.'+ext;
       document.getElementById('upload-status').textContent='Uploading '+key+' '+ext+'…';
       const {error}=await adminDb.storage.from('menu-media').upload(path,body,{cacheControl:'31536000',upsert:false,contentType:type==='model'?'model/gltf-binary':'model/vnd.usdz+zip'});if(error)throw error;
