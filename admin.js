@@ -262,8 +262,11 @@ async function saveItem(e){
       const ext=type==='image'?({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type]):type==='model'?'glb':'usdz';
       const path=restaurantId+'/'+id+'/'+crypto.randomUUID()+'.'+ext;
       document.getElementById('upload-status').textContent='Uploading '+type+'…';
-      const {error}=await adminDb.storage.from('menu-media').upload(path,file,{
-        cacheControl:'31536000',upsert:false,contentType:type==='model'?'model/gltf-binary':type==='usdz'?'model/vnd.usdz+zip':file.type
+      const mime=type==='model'?'model/gltf-binary':type==='usdz'?'model/vnd.usdz+zip':file.type;
+      const uploadBody=type==='image'?file:await file.arrayBuffer();
+      if(restaurantId!==adminRestaurantId||!adminAuthorized)throw Error('Restaurant changed; please save again.');
+      const {error}=await adminDb.storage.from('menu-media').upload(path,uploadBody,{
+        cacheControl:'31536000',upsert:false,contentType:mime
       });
       if(error)throw error;
       const {data}=adminDb.storage.from('menu-media').getPublicUrl(path);
