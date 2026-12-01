@@ -589,7 +589,7 @@
       if (!Object.hasOwn(sizeLabels, size) || !item.sizes[size]) return null;
       const option = item.sizes[size];
       return {...item, size, title: item.title + ' – ' + sizeLabels[size],
-        price: Number(option.price), widthCm: option.widthCm ?? null, usdzUrl: option.usdzUrl || ''};
+        price: Number(option.price), widthCm: option.widthCm ?? null, modelUrl: option.modelUrl || item.modelUrl, usdzUrl: option.usdzUrl || ''};
     }
 
     function chooseSize(itemId, select) {
