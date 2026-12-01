@@ -5,6 +5,9 @@ document.getElementById('size-fields').innerHTML = Object.entries(sizeLabels).ma
     <p class="text-sm font-semibold">${label}</p>
     <label class="block text-xs">Price (PKR)<input id="size-${key}-price" class="admin-input" type="number" min="0" max="999999" step="0.01"></label>
     <label class="block text-xs">Diameter (cm)<input id="size-${key}-width" class="admin-input" type="number" min="1" max="200" step="0.1"></label>
+    <label class="block text-xs">Android / Web GLB URL (optional)<input id="size-${key}-model" class="admin-input" type="url" placeholder="https://…"></label>
+    <label class="block text-xs">Upload GLB<input id="size-${key}-upload-model" class="admin-input" type="file" accept=".glb"></label>
+    <label class="block text-xs">Upload USDZ<input id="size-${key}-upload-usdz" class="admin-input" type="file" accept=".usdz"></label>
     <label class="block text-xs">iPhone AR URL (optional)<input id="size-${key}-usdz" class="admin-input" type="url" placeholder="https://…"></label>
   </div>
 `).join('');
@@ -13,13 +16,16 @@ function readSizeOptions() {
   const sizes = {};
   for (const key of Object.keys(sizeLabels)) {
     const price = document.getElementById('size-' + key + '-price').value;
-    if (price === '') continue;
+    if (price === '') {if(['model','usdz'].some(t=>document.getElementById('size-'+key+'-upload-'+t).files.length))throw Error('Enter a price for '+sizeLabels[key]);continue;}
     const width = document.getElementById('size-' + key + '-width').value;
     const usdz = document.getElementById('size-' + key + '-usdz').value.trim();
     if (usdz && !safeUrl(usdz)) throw Error('Use an HTTPS iPhone AR URL for ' + sizeLabels[key] + '.');
     sizes[key] = {price: Number(price)};
     if (width) sizes[key].widthCm = Number(width);
     if (usdz) sizes[key].usdzUrl = safeUrl(usdz);
+    const model=document.getElementById('size-'+key+'-model').value.trim();
+    if(model&&!safeUrl(model))throw Error('Use an HTTPS GLB URL for '+sizeLabels[key]);
+    if(model)sizes[key].modelUrl=safeUrl(model);
   }
   return sizes;
 }
@@ -39,6 +45,7 @@ async function chooseAdminRestaurant(id) {
   if (!Array.from(select.options).some(option => option.value === id)) return;
   const requestEpoch=adminEpoch;
   adminRestaurantId = id;
+  try{localStorage.setItem('armenu-admin-restaurant:'+adminUserId,id);const url=new URL(location.href);url.searchParams.set('restaurant_id',id);history.replaceState(null,'',url);}catch{}
   document.getElementById('admin-form').classList.add('hidden');
   menuItems = [];
   document.getElementById('admin-ar-quota').textContent='Loading package…';
@@ -61,7 +68,7 @@ async function loadMenu() {
   if (error) throw error;
   menuItems = data.map(item => ({ ...item, price: Number(item.price) }));
   const counter=document.getElementById('admin-ar-quota');
-  const used=menuItems.filter(i=>i.modelUrl||i.usdzUrl||Object.values(i.sizes||{}).some(s=>s?.usdzUrl)).length;
+  const used=menuItems.filter(i=>i.modelUrl||i.usdzUrl||Object.values(i.sizes||{}).some(s=>s?.usdzUrl||s?.modelUrl)).length;
   counter.textContent=pkg.error?'AR allowance unavailable':pkg.data.package_code==='legacy'?'Legacy — '+used+' AR dishes':pkg.data.package_code==='premium'?'Premium AR — '+used+'/'+pkg.data.ar_dish_limit+' dishes used':'3D/AR not included in '+pkg.data.package_code+' package';
   renderAdminList();
 }
@@ -122,6 +129,8 @@ async function loadMenu() {
         document.getElementById('size-' + key + '-price').value = option?.price ?? '';
         document.getElementById('size-' + key + '-width').value = option?.widthCm ?? '';
         document.getElementById('size-' + key + '-usdz').value = option?.usdzUrl ?? '';
+        document.getElementById('size-'+key+'-model').value=option?.modelUrl??'';
+        for(const t of ['model','usdz'])document.getElementById('size-'+key+'-upload-'+t).value='';
       }
       document.getElementById('edit-available').checked=i?.available??true;
       for(const type of ['image','model','usdz'])document.getElementById('upload-'+type).value='';
@@ -193,7 +202,8 @@ if (requestedId && !selected) {
   return;
 }
 
-const targetId = selected ? selected.id : restaurants[0].id;
+let remembered=null;try{remembered=localStorage.getItem('armenu-admin-restaurant:'+userId);}catch{}
+const targetId = selected?.id || restaurants.find(r=>r.id===remembered)?.id || restaurants[0].id;
 
 select.value = targetId;
 await chooseAdminRestaurant(targetId);
@@ -272,7 +282,16 @@ async function saveItem(e){
       const {data}=adminDb.storage.from('menu-media').getPublicUrl(path);
       item[type==='image'?'image':type==='model'?'modelUrl':'usdzUrl']=data.publicUrl;
     }
-    if(restaurantId!==adminRestaurantId)throw Error('Restaurant changed; please save again.');
+    for(const key of Object.keys(sizes))for(const type of ['model','usdz']){
+      const file=document.getElementById('size-'+key+'-upload-'+type).files[0];if(!file)continue;
+      const ext=type==='model'?'glb':'usdz';if(!file.name.toLowerCase().endsWith('.'+ext)||!file.size||file.size>50*1024*1024)throw Error('Invalid '+key+' '+ext+' file');
+      const body=await file.arrayBuffer();if(restaurantId!==adminRestaurantId||!adminAuthorized)throw Error('Restaurant changed; please save again.');
+      const path=restaurantId+'/'+id+'/'+crypto.randomUUID()+'.'+ext;
+      document.getElementById('upload-status').textContent='Uploading '+key+' '+ext+'…';
+      const {error}=await adminDb.storage.from('menu-media').upload(path,body,{cacheControl:'31536000',upsert:false,contentType:type==='model'?'model/gltf-binary':'model/vnd.usdz+zip'});if(error)throw error;
+      sizes[key][type==='model'?'modelUrl':'usdzUrl']=adminDb.storage.from('menu-media').getPublicUrl(path).data.publicUrl;
+    }
+    if(restaurantId!==adminRestaurantId||!adminAuthorized)throw Error('Restaurant changed; please save again.');
     const {error}=await adminDb.from('menu_items').upsert(item,{onConflict:'id'});if(error)throw error;
     document.getElementById('admin-form').classList.add('hidden');
     document.getElementById('upload-status').textContent='Saved to cloud storage.';
