@@ -72,10 +72,37 @@ async function startCloud() {
       if (status === 'SUBSCRIBED') { menuMessage('Menu connected'); if(menuReady) reload(); }
       else if (['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)) menuMessage('Live menu reconnecting');
     });
-    await loadMenu();
-    setInterval(()=>{if(!document.hidden) reload();},15000);
+    await Promise.all([loadMenu(),loadPublishedDesign()]);
+    setInterval(()=>{if(!document.hidden){reload();void loadPublishedDesign();}},15000);
     window.addEventListener('online',reload);
     window.addEventListener('offline',()=>{ ++statusRequest; ++menuRequest; restaurantSettings=null; setOrderingState('checking'); menuMessage('Offline · reconnect before ordering'); });
     document.addEventListener('visibilitychange',()=>{if(!document.hidden) reload();});
   } catch(error) { menuMessage(error.message); setOrderingState('checking'); }
+}
+
+async function loadPublishedDesign(){
+ try{
+ const {data,error}=await menuDb.from('restaurant_published_designs').select('settings').eq('restaurant_id',activeRestaurantId).maybeSingle();
+ if(error)return;
+ const s=data?.settings||{}, root=document.getElementById('menu-container');
+ if(!root)return;
+ const layouts=['Grid','List','Luxury','Fast Food','Café','Full Image'];
+ let style=document.getElementById('armenu-published-design');
+ if(!layouts.includes(s.layout)&&s.layout!=='Original'){style?.remove();root.removeAttribute('data-design-layout');return;}
+ if(!style){style=document.createElement('style');style.id='armenu-published-design';document.head.append(style);}
+ const num=(v,min,max,d)=>Number.isFinite(Number(v))?Math.min(max,Math.max(min,Number(v))):d;
+ const font=['Inter','Arial','Georgia'].includes(s.font)?s.font:'inherit';
+ const weight=['400','500','600','700'].includes(s.weight)?s.weight:'400';
+ const layout=s.layout;
+ root.dataset.designLayout=layout;
+ const grid=['Grid','Fast Food'].includes(layout);
+ const vertical=grid||['Luxury','Café','Full Image'].includes(layout);
+ style.textContent=`
+ #menu-container[data-design-layout] {font-family:${font};${grid?'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;':''}}
+ #menu-container[data-design-layout] [data-dish-card]{border-radius:${num(s.radius,0,32,12)}px!important;box-shadow:${s.shadow==='None'?'none':'0 3px 10px #0002'};${vertical?'flex-direction:column!important;':''}}
+ #menu-container[data-design-layout] [data-dish-card]>div:first-child{${vertical?'width:100%!important;':''}${layout==='Full Image'?'aspect-ratio:16/10!important;':''}}
+ #menu-container[data-design-layout] [data-dish-card] h3{font-size:${num(s.size,12,22,16)}px!important;font-weight:${weight}!important}
+ #menu-container[data-design-layout] [data-dish-card] button{border-radius:${num(s.button,0,30,8)}px!important}
+ `;
+ }catch(e){console.warn('Design unavailable',e);}
 }
