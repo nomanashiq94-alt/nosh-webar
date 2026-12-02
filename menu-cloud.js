@@ -88,7 +88,7 @@ async function loadPublishedDesign(){
  if(!root)return;
  const layouts=['Grid','List','Luxury','Fast Food','Café','Full Image'];
  let style=document.getElementById('armenu-published-design');
- if(!layouts.includes(s.layout)&&s.layout!=='Original'){style?.remove();root.removeAttribute('data-design-layout');return;}
+ if(!layouts.includes(s.layout)&&s.layout!=='Original'){style?.remove();document.getElementById('armenu-design-hero')?.remove();root.removeAttribute('data-design-layout');return;}
  if(!style){style=document.createElement('style');style.id='armenu-published-design';document.head.append(style);}
  const num=(v,min,max,d)=>Number.isFinite(Number(v))?Math.min(max,Math.max(min,Number(v))):d;
  const font=['Inter','Arial','Georgia'].includes(s.font)?s.font:'inherit';
@@ -98,14 +98,20 @@ async function loadPublishedDesign(){
  const align=['left','center','right'].includes(s.align)?s.align:'left';
  root.dataset.designLayout=layout;
  const grid=['Grid','Fast Food'].includes(layout);
- const vertical=grid||['Luxury','Café','Full Image'].includes(layout);
+ const vertical=s.arrangement==='vertical'||(s.arrangement!=='horizontal'&&(grid||['Luxury','Café','Full Image'].includes(layout))); const color=(k)=>/^#[0-9a-f]{6}$/i.test(s[k]||'')?s[k]:null;const custom=s.palette==='custom';const rule=(k,prop)=>custom&&color(k)?prop+':'+color(k)+'!important;':'';let hero=document.getElementById('armenu-design-hero');if(s.hero==='food'){const img=root.querySelector('[data-dish-card] img');if(img?.src){if(!hero){hero=document.createElement('img');hero.id='armenu-design-hero';hero.alt='Menu highlight';root.before(hero);}hero.src=img.src;hero.style.cssText='width:100%;aspect-ratio:2;object-fit:cover;border-radius:12px;margin-bottom:12px';}}else hero?.remove();
  style.textContent=`
+ body:has(#menu-container[data-design-layout]){ ${rule('bg','background-color')}${rule('fg','color')} }
+ #menu-container[data-design-layout]{${rule('bg','background-color')}${rule('fg','color')}}
+ #menu-container[data-design-layout] [data-dish-card]{${rule('cardbg','background-color')}${rule('fg','color')}${rule('outline','border-color')}}
+ #menu-container[data-design-layout] [data-dish-card] h3,#menu-container[data-design-layout] [data-dish-card] p{${rule('fg','color')}}
+ #menu-container[data-design-layout] [data-dish-price]{${rule('pricecolor','color')}}
+ #menu-container[data-design-layout] [data-dish-card] button{${rule('accent','background-color')}${rule('accenttext','color')}}
  #menu-container[data-design-layout] {font-family:${font};${grid?'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:'+num(s.spacing,4,24,12)+'px;':''}}
  #menu-container[data-design-layout] > [data-dish-card]:only-child{grid-column:1/-1}
  #menu-container[data-design-layout] > [data-dish-card]{margin-top:0!important}
  #menu-container[data-design-layout] [data-dish-card] > div:last-child > div:last-child{display:flex;flex-wrap:wrap;gap:6px}
- #menu-container[data-design-layout] [data-dish-card]{margin-bottom:${grid?0:num(s.spacing,4,24,12)}px;padding:${layout==='Luxury'?18:layout==='Fast Food'?8:12}px!important;border-radius:${num(s.radius,0,32,12)}px!important;box-shadow:${s.shadow==='None'?'none':'0 3px 10px #0002'};${vertical?'flex-direction:column!important;':''}}
- #menu-container[data-design-layout] [data-dish-card]>div:first-child{${vertical?'width:100%!important;':''}${ratio?'aspect-ratio:'+ratio+'!important;':['Full Image','Luxury'].includes(layout)?'aspect-ratio:1.6!important;':layout==='Café'?'aspect-ratio:1.25!important;':''}}
+ #menu-container[data-design-layout] [data-dish-card]{margin-bottom:${grid?0:num(s.spacing,4,24,12)}px;padding:${layout==='Luxury'?18:layout==='Fast Food'?8:12}px!important;border-radius:${num(s.radius,0,32,12)}px!important;box-shadow:${s.shadow==='None'?'none':'0 3px 10px #0002'};${vertical?'flex-direction:column!important;':'flex-direction:row!important;'}}
+ #menu-container[data-design-layout] [data-dish-card]>div:first-child{${vertical?'width:100%!important;':'width:36%!important;'}${ratio?'aspect-ratio:'+ratio+'!important;':['Full Image','Luxury'].includes(layout)?'aspect-ratio:1.6!important;':layout==='Café'?'aspect-ratio:1.25!important;':''}}
  #menu-container[data-design-layout] [data-dish-card] h3{font-size:${num(s.size,12,22,16)}px!important;font-weight:${weight}!important}
  #menu-container[data-design-layout] [data-dish-card] p{${s.description==='hide'?'display:none!important;':''}}
  body:has(#menu-container[data-design-layout]) #restaurant-brand-name{text-align:${align};}
