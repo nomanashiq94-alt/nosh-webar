@@ -1061,10 +1061,29 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
       </section>
 
       <section data-view="design-studio" class="view-hidden" id="design-studio">
-<h2>Design Studio</h2><p class="hint">Preview only — no live restaurant changes.</p>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px">
-<div id="ds-controls"><label>Restaurant <select id="ds-restaurant"><option value="">Select restaurant</option></select></label><p id="ds-status" role="status"></p><button type="button" id="ds-save">Save Draft</button><button type="button" id="ds-publish" disabled>Publish Layout</button><button type="button" id="ds-rollback" disabled>Rollback Layout</button><button type="button" id="ds-original" disabled>Publish Original</button>
-<label>Layout <select id="ds-layout"><option>Original</option><option>Grid</option><option>List</option><option>Luxury</option><option>Fast Food</option><option>Café</option><option>Full Image</option></select></label>
+<style>
+#design-studio .ds-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+#design-studio .ds-workspace{display:grid;grid-template-columns:180px minmax(0,1fr) 235px;gap:14px;align-items:start}
+#design-studio .ds-panel{border:1px solid #64748b55;border-radius:14px;padding:14px;min-width:0}
+#design-studio .ds-panel h3{margin:0 0 12px;font-size:14px}
+#design-studio .ds-template{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 8px;text-align:left;background:transparent;color:inherit;border:1px solid #64748b66;padding:10px}
+#design-studio .ds-template[aria-pressed=true],#design-studio .ds-device[aria-pressed=true]{outline:2px solid #38a3ff;background:#268bfa22;color:inherit}
+#design-studio .ds-template svg{width:44px;height:34px;flex:none}
+#design-studio .ds-stage{min-width:0;overflow:auto;background:#080d1822;border:1px solid #64748b55;border-radius:14px;padding:16px}
+#design-studio #ds-preview{margin:auto;box-sizing:border-box;transition:width .15s;min-height:420px}
+#design-studio #ds-heading{color:inherit!important;margin:0 0 10px}
+#design-studio #ds-controls label{display:grid;gap:5px;margin:0 0 12px;font-size:12px}
+#design-studio #ds-controls select,#design-studio #ds-controls input{width:100%;box-sizing:border-box}
+#design-studio .ds-device{background:transparent;color:inherit;border:1px solid #64748b66}
+#design-studio .ds-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+@media(max-width:1050px){#design-studio .ds-workspace{grid-template-columns:150px minmax(0,1fr)}#design-studio #ds-controls{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}}
+@media(max-width:650px){#design-studio .ds-workspace{grid-template-columns:1fr}#design-studio #ds-templates{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}}
+</style>
+<div class="ds-toolbar"><label>Restaurant <select id="ds-restaurant"><option value="">Select restaurant</option></select></label><span id="ds-status" role="status">Select a restaurant</span><div class="ds-actions"><button type="button" id="ds-save" disabled>Save Draft</button><button type="button" id="ds-publish" disabled>Publish Layout</button><button type="button" id="ds-rollback" disabled>Rollback Layout</button><button type="button" id="ds-original" disabled>Publish Original</button></div></div>
+<div class="ds-workspace">
+<div class="ds-panel"><h3>Layout templates</h3><select id="ds-layout" hidden><option>Original</option><option>Grid</option><option>List</option><option>Luxury</option><option>Fast Food</option><option>Café</option><option>Full Image</option></select><div id="ds-templates"></div></div>
+<div class="ds-stage"><div class="ds-toolbar"><strong>Menu preview</strong><select id="ds-device" hidden><option value="390">Mobile</option><option value="768">Tablet</option><option value="1200">Desktop</option></select><button class="ds-device" type="button" data-width="390">Mobile</button><button class="ds-device" type="button" data-width="768">Tablet</button><button class="ds-device" type="button" data-width="1200">Desktop</button></div><div id="ds-preview" style="width:390px;padding:16px;background:#111827;color:#fff;border-radius:12px"><h3 id="ds-heading">Select a restaurant</h3><p id="ds-categories"></p><div id="ds-cards"></div></div></div>
+<div class="ds-panel" id="ds-controls"><h3>Customize</h3>
 <label>Font <select id="ds-font"><option>Inter</option><option>Arial</option><option>Georgia</option></select></label>
 <label>Font size <input id="ds-size" type="range" min="12" max="22" value="16"></label>
 <label>Font weight <select id="ds-weight"><option>400</option><option>500</option><option>600</option><option>700</option></select></label>
@@ -1072,12 +1091,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 <label>Card shadow <select id="ds-shadow"><option>Soft</option><option>None</option></select></label>
 <label>Header alignment <select id="ds-align"><option>left</option><option>center</option><option>right</option></select></label>
 <label>Button radius <input id="ds-button" type="range" min="0" max="30" value="8"></label>
-<label>Device <select id="ds-device"><option value="390">Mobile</option><option value="768">Tablet</option><option value="1200">Desktop</option></select></label>
-<button type="button" id="ds-reset">Reset preview</button>
-</div><div style="overflow:auto"><div id="ds-preview" style="width:390px;max-width:100%;padding:16px;background:white;color:#222;border-radius:12px"><h3 id="ds-heading">Sample Restaurant</h3><p>All items · Burgers · Pizza</p><div id="ds-cards"></div></div></div></div>
-<p class="hint">Preview uses sample items until restaurant dishes load. Drafts are saved securely to the server. Publishing affects only the selected restaurant.</p>
-</section>
-      <section data-view="subscriptions">
+<button type="button" id="ds-reset">Reset preview</button></div></div>
+<p class="hint">Preview is approximate. Drafts do not change live menus. Publish only after checking the selected restaurant.</p></section>
+<section data-view="subscriptions">
         <h2>Restaurant subscriptions</h2>
         <div style="overflow-x:auto">
           <table class="billing-table">
@@ -1116,16 +1132,18 @@ const controls=['layout','font','size','weight','radius','shadow','align','butto
 function render(){
 const layout=el('layout').value,p=el('preview'),cards=el('cards');
 const colors={'Luxury':['#171717','#f5d58a'],'Fast Food':['#fff2d8','#b91c1c'],'Café':['#f4e9db','#533b2b']};
-const pair=colors[layout]||['#ffffff','#222222'];
+const pair=colors[layout]||['#111827','#ffffff'];
+ el('categories').textContent=previewItems?.length?['All Items',...new Set(previewItems.map(i=>i.category).filter(Boolean))].join(' · '):'No dishes loaded';
+ document.querySelectorAll('.ds-template').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.layout===layout)));document.querySelectorAll('.ds-device').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.width===el('device').value)));
 Object.assign(p.style,{width:el('device').value+'px',background:pair[0],color:pair[1],fontFamily:el('font').value,fontSize:el('size').value+'px',fontWeight:el('weight').value});
 el('heading').style.textAlign=el('align').value;
 Object.assign(cards.style,{display:'grid',gap:'12px',gridTemplateColumns:layout==='Grid'||layout==='Fast Food'?'repeat(2,minmax(0,1fr))':'1fr'});
 cards.replaceChildren();
-for(const [name,price,emoji,url] of (previewItems?previewItems.map(i=>[i.title,i.price,'🍽',i.imageUrl]):[['Classic Burger','650','🍔'],['Margherita Pizza','1200','🍕'],['Cold Coffee','450','☕']])){
-const card=document.createElement('div');Object.assign(card.style,{padding:'12px',border:'1px solid currentColor',borderRadius:el('radius').value+'px',boxShadow:el('shadow').value==='Soft'?'0 3px 10px #0002':'none',display:layout==='List'?'flex':'block',gap:'12px'});
-const image=document.createElement('div');image.textContent=emoji;image.style.cssText='font-size:'+(layout==='Full Image'?'80':'42')+'px;text-align:center';
+for(const [name,price,emoji,url,description] of ((previewItems||[]).map(i=>[i.title,i.price,'🍽',i.image,i.description]))){
+const card=document.createElement('div');Object.assign(card.style,{padding:'12px',border:'1px solid currentColor',borderRadius:el('radius').value+'px',boxShadow:el('shadow').value==='Soft'?'0 3px 10px #0002':'none',display:['List','Original'].includes(layout)?'flex':'block',gap:'12px'});
+const image=document.createElement('div');image.textContent=emoji;image.style.flexShrink='0';if(['List','Original'].includes(layout))image.style.width='36%';image.style.cssText+=';font-size:'+(layout==='Full Image'?'80':'42')+'px;text-align:center';
 if(url){try{const u=new URL(url);if(u.protocol==='https:'){const img=document.createElement('img');img.src=u.href;img.alt=name;img.style.cssText='width:100%;max-height:160px;object-fit:cover';image.replaceChildren(img);}}catch{}}
-const info=document.createElement('div');const title=document.createElement('strong');title.textContent=name;const cost=document.createElement('p');cost.textContent='PKR '+price;const button=document.createElement('button');button.type='button';button.disabled=true;button.textContent='View in 3D / AR';button.style.borderRadius=el('button').value+'px';info.append(title,cost,button);card.append(image,info);cards.append(card);
+const info=document.createElement('div');const title=document.createElement('strong');title.textContent=name;const cost=document.createElement('p');cost.textContent='PKR '+price;const button=document.createElement('button');button.type='button';button.disabled=true;button.textContent='View in 3D / AR';button.style.borderRadius=el('button').value+'px';const desc=document.createElement('p');desc.textContent=description||'';desc.style.cssText='font-size:12px;opacity:.8';const add=document.createElement('button');add.type='button';add.disabled=true;add.textContent='Add +';add.style.borderRadius=el('button').value+'px';info.append(title,cost,desc,button,add);card.append(image,info);cards.append(card);
 }}
 const defaults=Object.fromEntries(controls.map(id=>[id,el(id).value]));
 let draftRequest=0, previewItems=null;
@@ -1141,18 +1159,20 @@ async function loadDraft(){
  if(!id){el('status').textContent='Select a restaurant';return;}
  el('status').textContent='Loading saved draft…';
  try{
- const [{data,error},items]=await Promise.all([db.from('restaurant_design_drafts').select('settings').eq('restaurant_id',id).maybeSingle(),db.from('menu_items').select('title,price,imageUrl').eq('restaurant_id',id).eq('available',true).limit(12)]);
+ const [{data,error},items]=await Promise.all([db.from('restaurant_design_drafts').select('settings').eq('restaurant_id',id).maybeSingle(),db.from('menu_items').select('title,price,image,category,description').eq('restaurant_id',id).eq('available',true).limit(12)]);
  if(request!==draftRequest||id!==el('restaurant').value)return;
  if(error)throw error;
  previewItems=items.error?null:items.data;const saved=data?.settings||{};
  controls.forEach(k=>{const x=el(k);if(typeof saved[k]==='string'){if(x.tagName==='SELECT'){if(Array.from(x.options).some(o=>o.value===saved[k]))x.value=saved[k];}else if(Number.isFinite(Number(saved[k])))x.value=saved[k];}});
- el('status').textContent=data?'Saved draft loaded — not published':'New draft — not published';el('save').disabled=false;toggleActions(false);render();
+ el('status').textContent=(data?'Saved draft loaded':'New draft')+(items.error?' · Menu preview failed: '+items.error.message:' · Not published');el('save').disabled=false;toggleActions(false);render();
  }catch(e){if(request===draftRequest)el('status').textContent='Draft load failed: '+e.message;}
 }
 window.addEventListener('armenu-design-restaurants',e=>{const select=el('restaurant'),old=select.value;select.replaceChildren(new Option('Select restaurant',''));for(const r of e.detail)select.add(new Option(r.name,r.id));select.value=Array.from(select.options).some(o=>o.value===old)?old:'';loadDraft();});
 el('restaurant').addEventListener('change',loadDraft);
 el('save').addEventListener('click',async()=>{const id=el('restaurant').value,request=draftRequest;if(!id||el('save').disabled)return;const settings=Object.fromEntries(controls.map(k=>[k,el(k).value]));el('save').disabled=true;el('status').textContent='Saving draft…';try{const {error}=await db.from('restaurant_design_drafts').upsert({restaurant_id:id,settings,updated_at:new Date().toISOString()},{onConflict:'restaurant_id'});if(error)throw error;if(request===draftRequest)el('status').textContent='Draft saved to server. Live menu unchanged.';}catch(e){if(request===draftRequest)el('status').textContent='Draft save failed: '+e.message;}finally{if(request===draftRequest)el('save').disabled=false;}});
 el('save').disabled=true;
+for(const o of el('layout').options){const b=document.createElement('button');b.type='button';b.className='ds-template';b.dataset.layout=o.value;const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 44 34');const grid=['Grid','Fast Food'].includes(o.value);for(let i=0;i<4;i++){const rect=document.createElementNS(svg.namespaceURI,'rect');rect.setAttribute('x',grid?2+i%2*21:2);rect.setAttribute('y',grid?2+Math.floor(i/2)*16:2+i*8);rect.setAttribute('width',grid?19:40);rect.setAttribute('height',grid?14:6);rect.setAttribute('rx','2');rect.setAttribute('fill','currentColor');rect.setAttribute('opacity','.55');svg.append(rect);}b.append(svg,document.createTextNode(o.text));b.onclick=()=>{el('layout').value=o.value;render();};el('templates').append(b);}
+document.querySelectorAll('.ds-device').forEach(b=>b.onclick=()=>{el('device').value=b.dataset.width;render();});
 controls.forEach(id=>el(id).addEventListener('input',render));
 el('reset').addEventListener('click',()=>{controls.forEach(id=>{const x=el(id);if(x.tagName==='SELECT')x.selectedIndex=0;else x.value=x.defaultValue;});render();});render();
 })();
