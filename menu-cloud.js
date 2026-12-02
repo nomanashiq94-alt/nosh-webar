@@ -94,14 +94,19 @@ async function loadPublishedDesign(){
  const font=['Inter','Arial','Georgia'].includes(s.font)?s.font:'inherit';
  const weight=['400','500','600','700'].includes(s.weight)?s.weight:'400';
  const layout=s.layout;
+ const ratio=['1','1.6'].includes(s.ratio)?s.ratio:null;
+ const align=['left','center','right'].includes(s.align)?s.align:'left';
  root.dataset.designLayout=layout;
  const grid=['Grid','Fast Food'].includes(layout);
  const vertical=grid||['Luxury','Café','Full Image'].includes(layout);
  style.textContent=`
- #menu-container[data-design-layout] {font-family:${font};${grid?'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;':''}}
- #menu-container[data-design-layout] [data-dish-card]{border-radius:${num(s.radius,0,32,12)}px!important;box-shadow:${s.shadow==='None'?'none':'0 3px 10px #0002'};${vertical?'flex-direction:column!important;':''}}
- #menu-container[data-design-layout] [data-dish-card]>div:first-child{${vertical?'width:100%!important;':''}${layout==='Full Image'?'aspect-ratio:16/10!important;':''}}
+ #menu-container[data-design-layout] {font-family:${font};${grid?'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:'+num(s.spacing,4,24,12)+'px;':''}}
+ #menu-container[data-design-layout] [data-dish-card]{margin-bottom:${grid?0:num(s.spacing,4,24,12)}px;padding:${layout==='Luxury'?18:12}px!important;border-radius:${num(s.radius,0,32,12)}px!important;box-shadow:${s.shadow==='None'?'none':'0 3px 10px #0002'};${vertical?'flex-direction:column!important;':''}}
+ #menu-container[data-design-layout] [data-dish-card]>div:first-child{${vertical?'width:100%!important;':''}${ratio?'aspect-ratio:'+ratio+'!important;':layout==='Full Image'?'aspect-ratio:16/10!important;':''}}
  #menu-container[data-design-layout] [data-dish-card] h3{font-size:${num(s.size,12,22,16)}px!important;font-weight:${weight}!important}
+ #menu-container[data-design-layout] [data-dish-card] p{${s.description==='hide'?'display:none!important;':''}}
+ body:has(#menu-container[data-design-layout]) #restaurant-brand-name{text-align:${align};}
+ body:has(#menu-container[data-design-layout]) #categories-bar button{${s.category==='pill'?'border-radius:999px!important;':''}}
  #menu-container[data-design-layout] [data-dish-card] button{border-radius:${num(s.button,0,30,8)}px!important}
  `;
  }catch(e){console.warn('Design unavailable',e);}
