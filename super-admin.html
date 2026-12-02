@@ -1082,7 +1082,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 <div class="ds-toolbar"><label>Restaurant <select id="ds-restaurant"><option value="">Select restaurant</option></select></label><span id="ds-status" role="status">Select a restaurant</span><div class="ds-actions"><button type="button" id="ds-save" disabled>Save Draft</button><button type="button" id="ds-publish" disabled>Publish Layout</button><button type="button" id="ds-rollback" disabled>Rollback Layout</button><button type="button" id="ds-original" disabled>Publish Original</button></div></div>
 <div class="ds-workspace">
 <div class="ds-panel"><h3>Layout templates</h3><select id="ds-layout" hidden><option>Original</option><option>Grid</option><option>List</option><option>Luxury</option><option>Fast Food</option><option>Café</option><option>Full Image</option></select><div id="ds-templates"></div></div>
-<div class="ds-stage"><div class="ds-toolbar"><strong>Menu preview</strong><select id="ds-device" hidden><option value="390">Mobile</option><option value="768">Tablet</option><option value="1200">Desktop</option></select><button class="ds-device" type="button" data-width="390">Mobile</button><button class="ds-device" type="button" data-width="768">Tablet</button><button class="ds-device" type="button" data-width="1200">Desktop</button></div><div id="ds-preview" style="width:390px;padding:16px;background:#111827;color:#fff;border-radius:12px"><h3 id="ds-heading">Select a restaurant</h3><p id="ds-categories"></p><div id="ds-cards"></div></div></div>
+<div class="ds-stage"><div class="ds-toolbar"><strong>Menu preview</strong><select id="ds-device" hidden><option value="390">Mobile</option><option value="768">Tablet</option><option value="1200">Desktop</option></select><button class="ds-device" type="button" data-width="390">Mobile</button><button class="ds-device" type="button" data-width="768">Tablet</button><button class="ds-device" type="button" data-width="1200">Desktop</button></div><div id="ds-preview" style="width:390px;padding:16px;background:#111827;color:#fff;border-radius:12px"><img id="ds-logo" alt="" hidden style="width:44px;height:44px;object-fit:contain;border-radius:8px"><h3 id="ds-heading">Select a restaurant</h3><p id="ds-categories"></p><div id="ds-cards"></div></div></div>
 <div class="ds-panel" id="ds-controls"><h3>Customize</h3>
 <label>Font <select id="ds-font"><option>Inter</option><option>Arial</option><option>Georgia</option></select></label>
 <label>Font size <input id="ds-size" type="range" min="12" max="22" value="16"></label>
@@ -1091,7 +1091,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 <label>Card shadow <select id="ds-shadow"><option>Soft</option><option>None</option></select></label>
 <label>Header alignment <select id="ds-align"><option>left</option><option>center</option><option>right</option></select></label>
 <label>Button radius <input id="ds-button" type="range" min="0" max="30" value="8"></label>
-<button type="button" id="ds-reset">Reset preview</button></div></div>
+<label>Card spacing <input id="ds-spacing" type="range" min="4" max="24" value="12"></label><label>Image ratio <select id="ds-ratio"><option value="auto">Default</option><option value="1">Square</option><option value="1.6">Landscape</option></select></label><label>Description <select id="ds-description"><option value="show">Show</option><option value="hide">Hide</option></select></label><label>Category style <select id="ds-category"><option value="plain">Default</option><option value="pill">Pills</option></select></label><button type="button" id="ds-reset">Reset preview</button></div></div>
 <p class="hint">Preview is approximate. Drafts do not change live menus. Publish only after checking the selected restaurant.</p></section>
 <section data-view="subscriptions">
         <h2>Restaurant subscriptions</h2>
@@ -1128,25 +1128,29 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 <script>
 (function(){
 const el=id=>document.getElementById('ds-'+id);
-const controls=['layout','font','size','weight','radius','shadow','align','button','device'];
+const controls=['layout','font','size','weight','radius','shadow','align','button','device','spacing','ratio','description','category'];
 function render(){
 const layout=el('layout').value,p=el('preview'),cards=el('cards');
 const colors={'Luxury':['#171717','#f5d58a'],'Fast Food':['#fff2d8','#b91c1c'],'Café':['#f4e9db','#533b2b']};
-const pair=colors[layout]||['#111827','#ffffff'];
+const safeColor=(v,d)=>/^#[0-9a-f]{6}$/i.test(v||'')?v:d;
+const pair=[safeColor(branding?.background_color,'#111827'),safeColor(branding?.text_color,'#ffffff')];
+const logo=el('logo');logo.hidden=true;try{const u=new URL(branding?.logo_url);if(u.protocol==='https:'){logo.src=u.href;logo.hidden=false;}}catch{}
+el('categories').style.cssText=el('category').value==='pill'?'padding:8px;border-radius:20px;border:1px solid currentColor':'';
+for(const k of ['size','radius','button','spacing']){const x=el(k);let out=x.nextElementSibling;if(!out||out.tagName!=='OUTPUT'){out=document.createElement('output');x.after(out);}out.textContent=x.value+' px';}
  el('categories').textContent=previewItems?.length?['All Items',...new Set(previewItems.map(i=>i.category).filter(Boolean))].join(' · '):'No dishes loaded';
  document.querySelectorAll('.ds-template').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.layout===layout)));document.querySelectorAll('.ds-device').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.width===el('device').value)));
 Object.assign(p.style,{width:el('device').value+'px',background:pair[0],color:pair[1],fontFamily:el('font').value,fontSize:el('size').value+'px',fontWeight:el('weight').value});
 el('heading').style.textAlign=el('align').value;
-Object.assign(cards.style,{display:'grid',gap:'12px',gridTemplateColumns:layout==='Grid'||layout==='Fast Food'?'repeat(2,minmax(0,1fr))':'1fr'});
+Object.assign(cards.style,{display:'grid',gap:el('spacing').value+'px',gridTemplateColumns:layout==='Grid'||layout==='Fast Food'?'repeat(2,minmax(0,1fr))':'1fr'});
 cards.replaceChildren();
 for(const [name,price,emoji,url,description] of ((previewItems||[]).map(i=>[i.title,i.price,'🍽',i.image,i.description]))){
-const card=document.createElement('div');Object.assign(card.style,{padding:'12px',border:'1px solid currentColor',borderRadius:el('radius').value+'px',boxShadow:el('shadow').value==='Soft'?'0 3px 10px #0002':'none',display:['List','Original'].includes(layout)?'flex':'block',gap:'12px'});
+const card=document.createElement('div');Object.assign(card.style,{padding:layout==='Luxury'?'18px':'12px',background:safeColor(branding?.card_color,pair[0]),border:'1px solid '+safeColor(branding?.border_color,'#64748b'),borderRadius:el('radius').value+'px',boxShadow:el('shadow').value==='Soft'?'0 3px 10px #0002':'none',display:['List','Original'].includes(layout)?'flex':'block',gap:'12px'});
 const image=document.createElement('div');image.textContent=emoji;image.style.flexShrink='0';if(['List','Original'].includes(layout))image.style.width='36%';image.style.cssText+=';font-size:'+(layout==='Full Image'?'80':'42')+'px;text-align:center';
-if(url){try{const u=new URL(url);if(u.protocol==='https:'){const img=document.createElement('img');img.src=u.href;img.alt=name;img.style.cssText='width:100%;max-height:160px;object-fit:cover';image.replaceChildren(img);}}catch{}}
-const info=document.createElement('div');const title=document.createElement('strong');title.textContent=name;const cost=document.createElement('p');cost.textContent='PKR '+price;const button=document.createElement('button');button.type='button';button.disabled=true;button.textContent='View in 3D / AR';button.style.borderRadius=el('button').value+'px';const desc=document.createElement('p');desc.textContent=description||'';desc.style.cssText='font-size:12px;opacity:.8';const add=document.createElement('button');add.type='button';add.disabled=true;add.textContent='Add +';add.style.borderRadius=el('button').value+'px';info.append(title,cost,desc,button,add);card.append(image,info);cards.append(card);
+if(url){try{const u=new URL(url);if(u.protocol==='https:'){const img=document.createElement('img');img.src=u.href;img.alt=name;img.style.cssText='width:100%;aspect-ratio:'+(el('ratio').value==='auto'?(layout==='Full Image'?'1.6':'1'):el('ratio').value)+';object-fit:cover;border-radius:8px';image.replaceChildren(img);}}catch{}}
+const info=document.createElement('div');const title=document.createElement('strong');title.textContent=name;const cost=document.createElement('p');cost.textContent='PKR '+price;cost.style.color=safeColor(branding?.price_color,'#fbbf24');title.style.fontSize=el('size').value+'px';title.style.fontWeight=el('weight').value;const button=document.createElement('button');button.type='button';button.disabled=true;button.textContent='View in 3D / AR';button.style.borderRadius=el('button').value+'px';const desc=document.createElement('p');desc.textContent=description||'';desc.hidden=el('description').value==='hide';desc.style.cssText='font-size:12px;opacity:.8';const add=document.createElement('button');add.type='button';add.disabled=true;add.textContent='Add +';add.style.borderRadius=el('button').value+'px';for(const b of [button,add]){b.style.background=safeColor(branding?.primary_color,'#d97706');b.style.color=safeColor(branding?.button_text_color,'#111827');b.style.opacity='1';}info.style.minWidth='0';info.style.flex='1';info.append(title,cost,desc,button,add);card.append(image,info);cards.append(card);
 }}
 const defaults=Object.fromEntries(controls.map(id=>[id,el(id).value]));
-let draftRequest=0, previewItems=null;
+let draftRequest=0, previewItems=null, branding=null;
 const actions=['publish','rollback','original'];
 function toggleActions(disabled){actions.forEach(k=>el(k).disabled=disabled);}
 async function publishAction(kind){const id=el('restaurant').value,request=draftRequest;if(!id||!confirm(kind+' design for '+el('restaurant').selectedOptions[0].textContent+'?'))return;toggleActions(true);el('save').disabled=true;try{const settings=kind==='original'?{}:Object.fromEntries(controls.filter(k=>k!=='device').map(k=>[k,el(k).value]));const {error}=await db.rpc(kind==='rollback'?'rollback_restaurant_design':'publish_restaurant_design',kind==='rollback'?{p_restaurant_id:id}:{p_restaurant_id:id,p_settings:settings});if(error)throw error;if(request===draftRequest)el('status').textContent='Published design updated.';}catch(e){if(request===draftRequest)el('status').textContent=e.message;}finally{if(request===draftRequest){toggleActions(false);el('save').disabled=false;}}}
@@ -1155,14 +1159,14 @@ async function loadDraft(){
  const request=++draftRequest,id=el('restaurant').value;
  controls.forEach(k=>el(k).value=defaults[k]);
  el('heading').textContent=id?el('restaurant').selectedOptions[0].textContent:'Sample Restaurant';
- el('save').disabled=true;toggleActions(true);previewItems=null;render();
+ el('save').disabled=true;toggleActions(true);previewItems=null;branding=null;render();
  if(!id){el('status').textContent='Select a restaurant';return;}
  el('status').textContent='Loading saved draft…';
  try{
- const [{data,error},items]=await Promise.all([db.from('restaurant_design_drafts').select('settings').eq('restaurant_id',id).maybeSingle(),db.from('menu_items').select('title,price,image,category,description').eq('restaurant_id',id).eq('available',true).limit(12)]);
+ const [{data,error},items,brand]=await Promise.all([db.from('restaurant_design_drafts').select('settings').eq('restaurant_id',id).maybeSingle(),db.from('menu_items').select('title,price,image,category,description').eq('restaurant_id',id).eq('available',true).limit(12),db.from('restaurants').select('logo_url,primary_color,secondary_color,background_color,card_color,text_color,price_color,button_text_color,border_color,muted_text_color').eq('id',id).single()]);
  if(request!==draftRequest||id!==el('restaurant').value)return;
  if(error)throw error;
- previewItems=items.error?null:items.data;const saved=data?.settings||{};
+ branding=brand.error?null:brand.data;previewItems=items.error?null:items.data;const saved=data?.settings||{};
  controls.forEach(k=>{const x=el(k);if(typeof saved[k]==='string'){if(x.tagName==='SELECT'){if(Array.from(x.options).some(o=>o.value===saved[k]))x.value=saved[k];}else if(Number.isFinite(Number(saved[k])))x.value=saved[k];}});
  el('status').textContent=(data?'Saved draft loaded':'New draft')+(items.error?' · Menu preview failed: '+items.error.message:' · Not published');el('save').disabled=false;toggleActions(false);render();
  }catch(e){if(request===draftRequest)el('status').textContent='Draft load failed: '+e.message;}
