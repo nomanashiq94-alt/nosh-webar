@@ -837,6 +837,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
           <button data-nav="restaurants" data-symbol="⌂" type="button">Restaurants</button>
           <button data-nav="settings" data-symbol="⚙" type="button">Restaurant settings</button>
           <button data-nav="branding" data-symbol="◈" type="button">Themes &amp; branding</button>
+          <button data-nav="design-studio" data-symbol="◇" type="button">Design Studio</button>
           <button data-nav="subscriptions" data-symbol="▤" type="button">Subscriptions</button>
           <button data-nav="payments" data-symbol="$" type="button">Payments</button>
           <button data-nav="kitchen" data-symbol="♨" type="button">Kitchen management</button>
@@ -1059,6 +1060,23 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
         </div>
       </section>
 
+      <section data-view="design-studio" class="view-hidden" id="design-studio">
+<h2>Design Studio</h2><p class="hint">Preview only — no live restaurant changes.</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px">
+<div id="ds-controls">
+<label>Layout <select id="ds-layout"><option>Original</option><option>Grid</option><option>List</option><option>Luxury</option><option>Fast Food</option><option>Café</option><option>Full Image</option></select></label>
+<label>Font <select id="ds-font"><option>Inter</option><option>Arial</option><option>Georgia</option></select></label>
+<label>Font size <input id="ds-size" type="range" min="12" max="22" value="16"></label>
+<label>Font weight <select id="ds-weight"><option>400</option><option>500</option><option>600</option><option>700</option></select></label>
+<label>Card radius <input id="ds-radius" type="range" min="0" max="32" value="12"></label>
+<label>Card shadow <select id="ds-shadow"><option>Soft</option><option>None</option></select></label>
+<label>Header alignment <select id="ds-align"><option>left</option><option>center</option><option>right</option></select></label>
+<label>Button radius <input id="ds-button" type="range" min="0" max="30" value="8"></label>
+<label>Device <select id="ds-device"><option value="390">Mobile</option><option value="768">Tablet</option><option value="1200">Desktop</option></select></label>
+<button type="button" id="ds-reset">Reset preview</button>
+</div><div style="overflow:auto"><div id="ds-preview" style="width:390px;max-width:100%;padding:16px;background:white;color:#222;border-radius:12px"><h3 id="ds-heading">Sample Restaurant</h3><p>All items · Burgers · Pizza</p><div id="ds-cards"></div></div></div></div>
+<p class="hint">Sample preview only. Restaurant-specific storage and publishing are not enabled yet.</p>
+</section>
       <section data-view="subscriptions">
         <h2>Restaurant subscriptions</h2>
         <div style="overflow-x:auto">
@@ -1091,5 +1109,26 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
   <script src="nosh-cloud.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="super-admin.js?v=88-onboarding"></script>
+<script>
+(function(){
+const el=id=>document.getElementById('ds-'+id);
+const controls=['layout','font','size','weight','radius','shadow','align','button','device'];
+function render(){
+const layout=el('layout').value,p=el('preview'),cards=el('cards');
+const colors={'Luxury':['#171717','#f5d58a'],'Fast Food':['#fff2d8','#b91c1c'],'Café':['#f4e9db','#533b2b']};
+const pair=colors[layout]||['#ffffff','#222222'];
+Object.assign(p.style,{width:el('device').value+'px',background:pair[0],color:pair[1],fontFamily:el('font').value,fontSize:el('size').value+'px',fontWeight:el('weight').value});
+el('heading').style.textAlign=el('align').value;
+Object.assign(cards.style,{display:'grid',gap:'12px',gridTemplateColumns:layout==='Grid'||layout==='Fast Food'?'repeat(2,minmax(0,1fr))':'1fr'});
+cards.replaceChildren();
+for(const [name,price,emoji] of [['Classic Burger','650','🍔'],['Margherita Pizza','1200','🍕'],['Cold Coffee','450','☕']]){
+const card=document.createElement('div');Object.assign(card.style,{padding:'12px',border:'1px solid currentColor',borderRadius:el('radius').value+'px',boxShadow:el('shadow').value==='Soft'?'0 3px 10px #0002':'none',display:layout==='List'?'flex':'block',gap:'12px'});
+const image=document.createElement('div');image.textContent=emoji;image.style.cssText='font-size:'+(layout==='Full Image'?'80':'42')+'px;text-align:center';
+const info=document.createElement('div');const title=document.createElement('strong');title.textContent=name;const cost=document.createElement('p');cost.textContent='PKR '+price;const button=document.createElement('button');button.type='button';button.disabled=true;button.textContent='View in 3D / AR';button.style.borderRadius=el('button').value+'px';info.append(title,cost,button);card.append(image,info);cards.append(card);
+}}
+controls.forEach(id=>el(id).addEventListener('input',render));
+el('reset').addEventListener('click',()=>{controls.forEach(id=>{const x=el(id);if(x.tagName==='SELECT')x.selectedIndex=0;else x.value=x.defaultValue;});render();});render();
+})();
+</script>
 </body>
 </html>
