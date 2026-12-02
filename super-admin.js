@@ -139,6 +139,7 @@ async function refreshRestaurants() {
   if (error) throw error;
   const list = $('restaurants'); list.replaceChildren();
   renderPickers(data || []);
+  window.dispatchEvent(new CustomEvent('armenu-design-restaurants',{detail:(data||[]).map(({id,name})=>({id,name}))}));
   for (const r of data) {
     const li = document.createElement('li');
     const strong = document.createElement('strong'); strong.textContent = r.name;
@@ -875,7 +876,7 @@ $('onboard-form').onsubmit=async e=>{
  try{const {data:existing,error:lookup}=await db.from('restaurants').select('id,name,slug').eq('id',d.id).maybeSingle();if(lookup)throw lookup;if(!existing){const {error}=await db.from('restaurants').insert({id:d.id,name:d.name,slug:d.slug,status:'active',package_code:d.packageCode,ar_dish_limit:d.packageCode==='premium'?5:0,table_count:Number(d.tables),tax_percent:Number(d.tax),service_charge_percent:Number(d.service),cash_enabled:d.cash,card_enabled:d.card,logo_url:d.logo||null,...Object.fromEntries(themeKeys.map((k,i)=>[k,d.colors[i]]))});if(error)throw error;}if(session!==epoch)return;d.step=d.packageCode==='starter'?6:4;if(d.step===6){d.plan='Starter';d.fee='3000';d.start=pakistanToday();d.expiry='';}onboardPersist();onboardRender();message('Restaurant created: '+d.name+' — continue account setup.');await refreshRestaurants();}catch(err){if(session===epoch)status.textContent='Creation not confirmed: '+err.message+' — retry using the same draft.';}finally{onboardBusy=false;for(const b of $('onboard-form').querySelectorAll('button'))b.disabled=false;if(onboardDraft&&session===epoch)$('onboard-back').disabled=onboardDraft.step===0||onboardDraft.step>=4;}
 };
 
-const viewTitles={dashboard:'Overview',restaurants:'Restaurants',settings:'Restaurant settings',branding:'Themes & branding',subscriptions:'Subscriptions',payments:'Payments',menu:'Menu management',kitchen:'Kitchen management',owners:'Owner management',analytics:'Analytics'};
+const viewTitles={'design-studio':'Design Studio',dashboard:'Overview',restaurants:'Restaurants',settings:'Restaurant settings',branding:'Themes & branding',subscriptions:'Subscriptions',payments:'Payments',menu:'Menu management',kitchen:'Kitchen management',owners:'Owner management',analytics:'Analytics'};
 function showView(view){
  if(view!=='branding' && selectedRestaurant && !$('branding-section').classList.contains('view-hidden') && !$('branding-section').hidden){if(brandingBusy||!allowLeaveBranding())return;selectedRestaurant=null;++brandingRequest;$('branding-section').hidden=true;}
  if(!Object.hasOwn(viewTitles,view))view='dashboard';
