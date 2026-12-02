@@ -1063,7 +1063,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
       <section data-view="design-studio" class="view-hidden" id="design-studio">
 <h2>Design Studio</h2><p class="hint">Preview only — no live restaurant changes.</p>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px">
-<div id="ds-controls"><label>Restaurant <select id="ds-restaurant"><option value="">Select restaurant</option></select></label><p id="ds-status" role="status"></p><button type="button" id="ds-save">Save local draft</button>
+<div id="ds-controls"><label>Restaurant <select id="ds-restaurant"><option value="">Select restaurant</option></select></label><p id="ds-status" role="status"></p><button type="button" id="ds-save">Save Draft</button>
 <label>Layout <select id="ds-layout"><option>Original</option><option>Grid</option><option>List</option><option>Luxury</option><option>Fast Food</option><option>Café</option><option>Full Image</option></select></label>
 <label>Font <select id="ds-font"><option>Inter</option><option>Arial</option><option>Georgia</option></select></label>
 <label>Font size <input id="ds-size" type="range" min="12" max="22" value="16"></label>
@@ -1075,7 +1075,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 <label>Device <select id="ds-device"><option value="390">Mobile</option><option value="768">Tablet</option><option value="1200">Desktop</option></select></label>
 <button type="button" id="ds-reset">Reset preview</button>
 </div><div style="overflow:auto"><div id="ds-preview" style="width:390px;max-width:100%;padding:16px;background:white;color:#222;border-radius:12px"><h3 id="ds-heading">Sample Restaurant</h3><p>All items · Burgers · Pizza</p><div id="ds-cards"></div></div></div></div>
-<p class="hint">Sample preview only. Drafts are saved in this browser, not on the server. Publishing is disabled.</p>
+<p class="hint">Sample preview only. Drafts are saved securely to the server. Publishing is disabled.</p>
 </section>
       <section data-view="subscriptions">
         <h2>Restaurant subscriptions</h2>
@@ -1127,16 +1127,26 @@ const image=document.createElement('div');image.textContent=emoji;image.style.cs
 const info=document.createElement('div');const title=document.createElement('strong');title.textContent=name;const cost=document.createElement('p');cost.textContent='PKR '+price;const button=document.createElement('button');button.type='button';button.disabled=true;button.textContent='View in 3D / AR';button.style.borderRadius=el('button').value+'px';info.append(title,cost,button);card.append(image,info);cards.append(card);
 }}
 const defaults=Object.fromEntries(controls.map(id=>[id,el(id).value]));
-function loadDraft(){
- const id=el('restaurant').value;let saved={};
- try{if(id)saved=JSON.parse(localStorage.getItem('armenu-design-draft:'+id)||'{}')||{};}catch{}
- controls.forEach(k=>{const x=el(k);x.value=defaults[k];if(typeof saved[k]==='string'){if(x.tagName==='SELECT'){if(Array.from(x.options).some(o=>o.value===saved[k]))x.value=saved[k];}else if(Number.isFinite(Number(saved[k])))x.value=saved[k];}});
+let draftRequest=0;
+async function loadDraft(){
+ const request=++draftRequest,id=el('restaurant').value;
+ controls.forEach(k=>el(k).value=defaults[k]);
  el('heading').textContent=id?el('restaurant').selectedOptions[0].textContent:'Sample Restaurant';
- el('status').textContent=id?'Local draft preview — not published':'Select a restaurant to save a draft';el('save').disabled=!id;render();
+ el('save').disabled=true;render();
+ if(!id){el('status').textContent='Select a restaurant';return;}
+ el('status').textContent='Loading saved draft…';
+ try{
+ const {data,error}=await db.from('restaurant_design_drafts').select('settings').eq('restaurant_id',id).maybeSingle();
+ if(request!==draftRequest||id!==el('restaurant').value)return;
+ if(error)throw error;
+ const saved=data?.settings||{};
+ controls.forEach(k=>{const x=el(k);if(typeof saved[k]==='string'){if(x.tagName==='SELECT'){if(Array.from(x.options).some(o=>o.value===saved[k]))x.value=saved[k];}else if(Number.isFinite(Number(saved[k])))x.value=saved[k];}});
+ el('status').textContent=data?'Saved draft loaded — not published':'New draft — not published';el('save').disabled=false;render();
+ }catch(e){if(request===draftRequest)el('status').textContent='Draft load failed: '+e.message;}
 }
 window.addEventListener('armenu-design-restaurants',e=>{const select=el('restaurant'),old=select.value;select.replaceChildren(new Option('Select restaurant',''));for(const r of e.detail)select.add(new Option(r.name,r.id));select.value=Array.from(select.options).some(o=>o.value===old)?old:'';loadDraft();});
 el('restaurant').addEventListener('change',loadDraft);
-el('save').addEventListener('click',()=>{const id=el('restaurant').value;if(!id)return;try{localStorage.setItem('armenu-design-draft:'+id,JSON.stringify(Object.fromEntries(controls.map(k=>[k,el(k).value]))));el('status').textContent='Draft saved in this browser. Live menu unchanged.';}catch{el('status').textContent='Could not save local draft.';}});
+el('save').addEventListener('click',async()=>{const id=el('restaurant').value,request=draftRequest;if(!id||el('save').disabled)return;const settings=Object.fromEntries(controls.map(k=>[k,el(k).value]));el('save').disabled=true;el('status').textContent='Saving draft…';try{const {error}=await db.from('restaurant_design_drafts').upsert({restaurant_id:id,settings,updated_at:new Date().toISOString()},{onConflict:'restaurant_id'});if(error)throw error;if(request===draftRequest)el('status').textContent='Draft saved to server. Live menu unchanged.';}catch(e){if(request===draftRequest)el('status').textContent='Draft save failed: '+e.message;}finally{if(request===draftRequest)el('save').disabled=false;}});
 el('save').disabled=true;
 controls.forEach(id=>el(id).addEventListener('input',render));
 el('reset').addEventListener('click',()=>{controls.forEach(id=>{const x=el(id);if(x.tagName==='SELECT')x.selectedIndex=0;else x.value=x.defaultValue;});render();});render();
