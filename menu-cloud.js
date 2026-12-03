@@ -29,7 +29,7 @@ function paintMenu() {
     const latest = resolveSize(menuItems.find(i => i.id === c.id), c.size);
     return latest ? [{ ...latest, quantity: c.quantity }] : [];
   });
-  renderCategories(); renderMenu(); updateCartUI();
+  renderCategories(); renderMenu(); updateCartUI(); decorateAdvancedMenu();
   if (!menuItems.some(i => i.available)) document.getElementById('menu-container').textContent = menuReady ? 'No dishes available right now.' : 'Loading menu…';
 }
 async function loadMenu() {
@@ -88,7 +88,7 @@ async function loadPublishedDesign(){
  if(!root)return;
  const layouts=['Grid','List','Luxury','Fast Food','Café','Full Image'];
  let style=document.getElementById('armenu-published-design');
- if(!layouts.includes(s.layout)&&s.layout!=='Original'){style?.remove();document.getElementById('armenu-design-hero')?.remove();root.removeAttribute('data-design-layout');return;}
+ if(!layouts.includes(s.layout)&&s.layout!=='Original'){style?.remove();window.armenuAdvancedDesign=null;decorateAdvancedMenu();document.getElementById('armenu-design-hero')?.remove();root.removeAttribute('data-design-layout');return;}
  if(!style){style=document.createElement('style');style.id='armenu-published-design';document.head.append(style);}
  const num=(v,min,max,d)=>Number.isFinite(Number(v))?Math.min(max,Math.max(min,Number(v))):d;
  const font=['Inter','Arial','Georgia'].includes(s.font)?s.font:'inherit';
@@ -97,8 +97,9 @@ async function loadPublishedDesign(){
  const ratio=['1','1.6'].includes(s.ratio)?s.ratio:null;
  const align=['left','center','right'].includes(s.align)?s.align:'left';
  root.dataset.designLayout=layout;
- const grid=['Grid','Fast Food'].includes(layout);
- const vertical=s.arrangement==='vertical'||(s.arrangement!=='horizontal'&&(grid||['Luxury','Café','Full Image'].includes(layout))); const color=(k)=>/^#[0-9a-f]{6}$/i.test(s[k]||'')?s[k]:null;const custom=s.palette==='custom';const rule=(k,prop)=>custom&&color(k)?prop+':'+color(k)+'!important;':'';let hero=document.getElementById('armenu-design-hero');if(s.hero==='food'){const img=root.querySelector('[data-dish-card] img');if(img?.src){if(!hero){hero=document.createElement('img');hero.id='armenu-design-hero';hero.alt='Menu highlight';root.before(hero);}hero.src=img.src;hero.style.cssText='width:100%;aspect-ratio:2;object-fit:cover;border-radius:12px;margin-bottom:12px';}}else hero?.remove();
+ const grid=s.arrangement!=='horizontal'&&['Grid','Fast Food'].includes(layout);
+ const vertical=s.arrangement==='vertical'||(s.arrangement!=='horizontal'&&(grid||['Luxury','Café','Full Image'].includes(layout))); const color=(k)=>/^#[0-9a-f]{6}$/i.test(s[k]||'')?s[k]:null;const custom=s.palette==='custom';const rule=(k,prop)=>custom&&color(k)?prop+':'+color(k)+'!important;':'';let hero=document.getElementById('armenu-design-hero');if(s.hero==='food'){const img=root.querySelector('[data-dish-card] img');let banner=img?.src;try{const u=new URL(s.bannerurl);if(u.protocol==='https:')banner=u.href;}catch{}if(banner){if(!hero){hero=document.createElement('img');hero.id='armenu-design-hero';hero.alt='Menu highlight';root.before(hero);}hero.src=banner;hero.style.cssText='width:100%;aspect-ratio:2;object-fit:cover;border-radius:12px;margin-bottom:12px';}}else hero?.remove();
+ window.armenuAdvancedDesign=s;decorateAdvancedMenu();
  style.textContent=`
  body:has(#menu-container[data-design-layout]){ ${rule('bg','background-color')}${rule('fg','color')} }
  #menu-container[data-design-layout]{${rule('bg','background-color')}${rule('fg','color')}}
@@ -121,3 +122,5 @@ async function loadPublishedDesign(){
  `;
  }catch(e){console.warn('Design unavailable',e);}
 }
+
+function decorateAdvancedMenu(){const s=window.armenuAdvancedDesign||{},bar=document.getElementById('categories-bar'),hero=document.getElementById('armenu-design-hero');document.getElementById('armenu-hero-title')?.remove();if(hero&&s.overlay==='over'&&s.hero==='food'){const title=document.createElement('div');title.id='armenu-hero-title';title.textContent=document.getElementById('restaurant-brand-name')?.textContent||'';title.style.cssText='position:relative;margin:-70px 0 12px;padding:12px;background:linear-gradient(transparent,#000b);color:white;font-weight:700;font-size:20px;pointer-events:none';hero.after(title);}if(!bar)return;bar.querySelectorAll('[data-design-category-image]').forEach(x=>x.remove());bar.style.display='';bar.style.gridTemplateColumns='';for(const b of bar.querySelectorAll('button')){b.style.display='';b.style.whiteSpace='';}if(s.tiles!=='images')return;bar.style.display='grid';bar.style.gridTemplateColumns='repeat(2,minmax(0,1fr))';Array.from(bar.querySelectorAll('button')).forEach((b,i)=>{const cat=categories()[i],item=menuItems.find(x=>x.available&&(cat==='All Items'||x.category===cat));b.style.display='block';b.style.whiteSpace='normal';try{const u=new URL(item?.image);if(u.protocol!=='https:')return;const img=document.createElement('img');img.dataset.designCategoryImage='1';img.src=u.href;img.alt='';img.style.cssText='width:100%;height:76px;object-fit:cover;border-radius:8px;margin-bottom:6px';b.prepend(img);}catch{}});}
