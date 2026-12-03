@@ -577,6 +577,7 @@
       currentCategory = cat;
       renderCategories();
       renderMenu();
+      if(typeof decorateAdvancedMenu==='function')decorateAdvancedMenu();
     }
 
     // Render Menu Cards
@@ -1063,6 +1064,6 @@ if(securePilot()){
       startCloud();
     });
   </script>
-  <script src="menu-cloud.js?v=97-advanced-design"></script>
+  <script src="menu-cloud.js?v=98-dynamic-design"></script>
 </body>
 </html>
