@@ -1169,7 +1169,7 @@ async function loadDraft(){
  if(request!==draftRequest||id!==el('restaurant').value)return;
  if(error)throw error;
  branding=brand.error?null:brand.data;previewItems=items.error?null:items.data;const saved=data?.settings||{};
- controls.forEach(k=>{const x=el(k);if(typeof saved[k]==='string'){if(x.tagName==='SELECT'){if(Array.from(x.options).some(o=>o.value===saved[k]))x.value=saved[k];}else if(x.type==='color'?/^#[0-9a-f]{6}$/i.test(saved[k]):Number.isFinite(Number(saved[k])))x.value=saved[k];}});
+ controls.forEach(k=>{const x=el(k);if(typeof saved[k]==='string'){if(x.tagName==='SELECT'){if(Array.from(x.options).some(o=>o.value===saved[k]))x.value=saved[k];}else if(x.type==='url'){try{if(new URL(saved[k]).protocol==='https:')x.value=saved[k];}catch{}}else if(x.type==='color'?/^#[0-9a-f]{6}$/i.test(saved[k]):Number.isFinite(Number(saved[k])))x.value=saved[k];}});
  el('status').textContent=(data?'Saved draft loaded':'New draft')+(items.error?' · Menu preview failed: '+items.error.message:' · Live: '+(published.error?'Unknown':published.data?.settings?.layout||'Original'));el('save').disabled=false;toggleActions(false);render();
  }catch(e){if(request===draftRequest)el('status').textContent='Draft load failed: '+e.message;}
 }
