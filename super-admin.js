@@ -897,27 +897,10 @@ async function loadInfrastructure(){
  if(ticket!==infraTicket||session!==epoch||$('dashboard').hidden)return;
  if(error||!data)throw error||Error('Metrics unavailable');
  const mb=v=>Number.isFinite(Number(v))?(Number(v)/1000000).toFixed(2)+' MB':'Unavailable';
- const rows=[['Database size',mb(data.database_bytes)],['Storage object bytes',mb(data.media_bytes)],['Restaurants',data.restaurants],['Active restaurants',data.active_restaurants],['Hosting plan','Not connected'],['Monthly bandwidth','Not connected'],['Realtime connections','Not connected'],['Hosting cost','Not connected'],['Upgrade recommendation','Connect provider quotas to calculate']];
+ const rows=[['Database size',mb(data.database_bytes)],['Storage object bytes',mb(data.media_bytes)],['Restaurants',data.restaurants],['Active restaurants',data.active_restaurants]];
  for(const [label,value] of rows){const box=document.createElement('div');box.className='billing-stat';const title=document.createElement('small');title.textContent=label;const val=document.createElement('strong');val.textContent=String(value??'Unavailable');box.append(title,document.createElement('br'),val);panel.append(box);}
  const quota=document.createElement('div');quota.className='billing-stat';const h=document.createElement('strong');h.textContent='Database capacity — Free plan reference';quota.append(h);const pct=Number(data.database_bytes)/500000000*100;if(Number.isFinite(pct)&&pct>=0){const bar=document.createElement('progress');bar.max=100;bar.value=Math.min(100,pct);bar.style.width='100%';bar.style.accentColor=pct>=95?'#dc2626':pct>=85?'#f97316':pct>=70?'#eab308':'#16a34a';const note=document.createElement('p');note.textContent=pct.toFixed(2)+'% · '+(pct>=95?'Critical — review upgrade now':pct>=85?'High — prepare upgrade':pct>=70?'Warning — monitor closely':'Normal database usage');quota.append(bar,note);}const hint=document.createElement('small');hint.textContent='Reference only: Free plan verified 14 Dec 2026. Confirm current plan in provider dashboard after any upgrade. Other organization quotas are not measured here.';quota.append(hint);panel.append(quota);
  status.textContent='Last checked: '+new Date(data.checked_at).toLocaleString()+' · Database reachable';
- const provider=document.createElement('div');provider.className='billing-stat';provider.textContent='Checking provider analytics…';panel.append(provider);
- try{const {data:p,error:pe}=await db.functions.invoke('armenu-provider-monitor',{body:{}});if(ticket!==infraTicket||session!==epoch||$('dashboard').hidden)return;if(pe||!p)throw Error('Provider unavailable');provider.replaceChildren();const heading=document.createElement('h3');heading.textContent='API activity';provider.append(heading);
- const add=(label,value)=>{const line=document.createElement('p');line.textContent=label+': '+value;provider.append(line);};
- if(p.state==='secret_missing'){add('Connection','Secret missing');}else{
- const results=p.results||[], counts=results.find(x=>x.endpoint==='usage.api-counts'), total=results.find(x=>x.endpoint==='usage.api-requests-count');
- const rows=counts?.status===200&&Array.isArray(counts.data?.result)?counts.data.result:[];
- const number=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
- const count=total?.status===200?number(total.data?.result?.[0]?.count):null;
- add('Provider request count (period unspecified)',count===null?'Unavailable':count.toLocaleString());
- for(const [label,key] of [['REST','total_rest_requests'],['Auth','total_auth_requests'],['Realtime','total_realtime_requests'],['Storage','total_storage_requests']]){const values=rows.map(x=>number(x[key]));add(label+' requests in returned samples',values.length&&values.every(v=>v!==null)?values.reduce((a,b)=>a+b,0).toLocaleString():'Unavailable');}
- if(rows.length)add('Sample window',String(rows[0].timestamp)+' to '+String(rows[rows.length-1].timestamp));
- const metricNames=results.find(x=>x.endpoint==='metrics')?.data?.metric_names;
- if(Array.isArray(metricNames)){add('Detailed metric families detected',String(metricNames.length));const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Available metric names';details.append(summary);const names=document.createElement('p');names.textContent=metricNames.join(', ')||'No matching metric families returned';details.append(names);provider.append(details);}
- for(const item of results)add(item.endpoint,item.status===200?'Connected':item.status===403?'Permission denied':item.status===401?'Token rejected or expired':'Unavailable');
- }}catch{if(ticket===infraTicket&&session===epoch)provider.textContent='Provider analytics unavailable; database metrics remain available.';}
-
-
  }catch(e){if(ticket===infraTicket&&session===epoch)status.textContent='Metrics unavailable. Try refreshing.';}
 }
 $('infra-refresh').addEventListener('click',loadInfrastructure);
