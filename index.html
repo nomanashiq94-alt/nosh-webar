@@ -127,6 +127,11 @@
   <!-- Main Content -->
   <main class="max-w-md mx-auto px-4 py-5 w-full flex-1 flex flex-col gap-4">
     
+    <div class="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2">
+      <i class="fa-solid fa-magnifying-glass text-amber-400" aria-hidden="true"></i>
+      <input id="dish-search" type="search" aria-label="Search menu" placeholder="Search food and drinks..." autocomplete="off" class="min-w-0 flex-1 bg-transparent text-white text-sm py-2 outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded" />
+      <button id="dish-search-clear" type="button" aria-label="Clear search" class="text-slate-400 px-2 py-2" hidden>✕</button>
+    </div>
     <!-- Category Filters -->
     <div class="flex gap-2 overflow-x-auto pb-1 scrollbar-none" id="categories-bar">
       <!-- Generated via JS -->
@@ -516,6 +521,7 @@
     const safeUrl = v => { try { const u = new URL(v); return u.protocol === 'https:' ? u.href : ''; } catch { return ''; } };
     const categories = () => ['All Items', ...new Set(menuItems.filter(i=>i.available).map(i => i.category))];
     let currentCategory = "All Items";
+    let dishSearch = "";
     let cart = [];
     let orderingState = 'checking';
     let restaurantSettings = null;
@@ -602,7 +608,9 @@
     function renderMenu() {
       const container = document.getElementById('menu-container');
       const visible=menuItems.filter(i=>i.available);
-      const filtered=currentCategory === "All Items" ? visible : visible.filter(i=>i.category===currentCategory);
+      const terms=dishSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const filtered=visible.filter(i=>(currentCategory==="All Items"||i.category===currentCategory)&&terms.every(t=>[i.title,i.category,i.description].join(" ").toLowerCase().includes(t)));
+      if(!filtered.length && terms.length && menuReady){container.textContent="No matching dishes. Try another search or category.";return;}
 
       container.innerHTML = filtered.map((item,index) => {
         const sizes = Object.keys(sizeLabels).filter(size => item.sizes?.[size]);
@@ -1061,6 +1069,10 @@ if(securePilot()){
       updateCartUI();
       initializeTables();
       document.getElementById('cust-table').addEventListener('change',()=>{document.getElementById('table-pin').value='';syncTablePinPanel();});
+      const search=document.getElementById('dish-search'), clear=document.getElementById('dish-search-clear');
+      function applySearch(){dishSearch=search.value;clear.hidden=!dishSearch;renderMenu();if(typeof decorateAdvancedMenu==='function')decorateAdvancedMenu();}
+      search.addEventListener('input',applySearch);
+      clear.addEventListener('click',()=>{search.value='';applySearch();search.focus();});
       startCloud();
     });
   </script>
