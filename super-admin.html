@@ -833,6 +833,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
         <div class="brand">◈ ARMenu <small>SUPER ADMIN</small></div>
         <nav>
           <button data-nav="dashboard" data-symbol="◫" type="button">Overview</button>
+          <button data-nav="infrastructure" data-symbol="▣" type="button">Infrastructure</button>
           <button data-nav="analytics" data-symbol="▥" type="button">Analytics</button>
           <button data-nav="restaurants" data-symbol="⌂" type="button">Restaurants</button>
           <button data-nav="settings" data-symbol="⚙" type="button">Restaurant settings</button>
@@ -901,6 +902,14 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
         <div data-picker="settings"></div>
       </section>
 
+      <section data-view="infrastructure" class="view-hidden">
+        <h2>Infrastructure &amp; Usage</h2>
+        <p class="hint">Live database and storage measurements. Provider billing quotas and traffic are not connected yet.</p>
+        <button id="infra-refresh" type="button">Refresh metrics</button>
+        <p id="infra-status" role="status"></p>
+        <div id="infra-metrics" class="billing-grid"></div>
+        <p><a href="https://supabase.com/dashboard/project/udgpuvetcdlupappdrai" target="_blank" rel="noopener noreferrer">Open Supabase dashboard</a></p>
+      </section>
       <section data-view="restaurants">
         <h2>Restaurant onboarding</h2><button type="button" id="onboard-start">+ Add New Restaurant</button> <button type="button" id="onboard-resume" hidden>Resume Setup</button><div id="onboard-panel" hidden style="margin:16px 0;padding:16px;border:1px solid #64748b;border-radius:12px"><h3 id="onboard-title"></h3><form id="onboard-form"><div id="onboard-fields"></div><p id="onboard-status" role="status"></p><button type="button" id="onboard-back">Back</button> <button type="submit" id="onboard-next">Next</button> <button type="button" id="onboard-close">Save draft &amp; close</button> <button type="button" id="onboard-discard">Discard draft</button></form></div><small>Create and configure a restaurant in one guided setup.</small>
       </section>
@@ -1124,7 +1133,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
   <script src="supabase-config.js"></script>
   <script src="nosh-cloud.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-  <script src="super-admin.js?v=94-design-studio"></script>
+  <script src="super-admin.js?v=100-infrastructure"></script>
 <script>
 (function(){
 const el=id=>document.getElementById('ds-'+id);
