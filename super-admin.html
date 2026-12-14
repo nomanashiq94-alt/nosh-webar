@@ -813,7 +813,16 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 @media(max-width:760px){main:has(#dashboard:not([hidden])),body.sidebar-closed main:has(#dashboard:not([hidden])){padding:12px}#sidebar{width:auto;padding:12px}nav{gap:4px}nav button{padding:8px;font-size:12px}#topbar{margin:0 0 14px;padding:8px;min-height:56px}#view-title{font-size:17px}#billing-summary{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.billing-stat{padding:14px;min-height:90px}.billing-stat strong{font-size:20px}section{padding:14px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 </style>
-<style>.ds-workspace{grid-template-columns:150px minmax(0,1fr) minmax(210px,260px)!important}.ds-workspace>*{min-width:0;max-width:100%;box-sizing:border-box}#ds-preview{max-width:100%;box-sizing:border-box}#ds-controls input,#ds-controls select{max-width:100%;box-sizing:border-box}.ds-actions{flex-wrap:wrap!important}@media(max-width:1100px){.ds-workspace{grid-template-columns:140px minmax(0,1fr)!important}#ds-controls{grid-column:1/-1}}@media(max-width:650px){.ds-workspace{grid-template-columns:1fr!important}}</style></head>
+<style>.ds-workspace{grid-template-columns:150px minmax(0,1fr) minmax(210px,260px)!important}.ds-workspace>*{min-width:0;max-width:100%;box-sizing:border-box}#ds-preview{max-width:100%;box-sizing:border-box}#ds-controls input,#ds-controls select{max-width:100%;box-sizing:border-box}.ds-actions{flex-wrap:wrap!important}@media(max-width:1100px){.ds-workspace{grid-template-columns:140px minmax(0,1fr)!important}#ds-controls{grid-column:1/-1}}@media(max-width:650px){.ds-workspace{grid-template-columns:1fr!important}}</style><style>
+#infra-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;align-items:start}
+#infra-metrics .billing-stat{min-height:0;height:auto;padding:16px;overflow-wrap:anywhere}
+#infra-metrics .billing-stat strong{font-size:clamp(17px,2vw,23px);line-height:1.35}
+#infra-metrics .billing-stat h3{font-size:18px;margin:0 0 12px}
+#infra-metrics .billing-stat p{font-size:14px;line-height:1.5;margin:8px 0}
+#infra-metrics .billing-stat small{font-size:13px;line-height:1.5}
+#infra-metrics progress{height:12px;margin-top:12px}
+</style>
+</head>
 <body>
   <main>
     <h1>ARMenu · Super Admin</h1>
@@ -1133,7 +1142,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
   <script src="supabase-config.js"></script>
   <script src="nosh-cloud.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-  <script src="super-admin.js?v=100-infrastructure"></script>
+  <script src="super-admin.js?v=100-compact"></script>
 <script>
 (function(){
 const el=id=>document.getElementById('ds-'+id);
