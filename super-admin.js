@@ -912,6 +912,8 @@ async function loadInfrastructure(){
  add('Provider request count (period unspecified)',count===null?'Unavailable':count.toLocaleString());
  for(const [label,key] of [['REST','total_rest_requests'],['Auth','total_auth_requests'],['Realtime','total_realtime_requests'],['Storage','total_storage_requests']]){const values=rows.map(x=>number(x[key]));add(label+' requests in returned samples',values.length&&values.every(v=>v!==null)?values.reduce((a,b)=>a+b,0).toLocaleString():'Unavailable');}
  if(rows.length)add('Sample window',String(rows[0].timestamp)+' to '+String(rows[rows.length-1].timestamp));
+ const metricNames=results.find(x=>x.endpoint==='metrics')?.data?.metric_names;
+ if(Array.isArray(metricNames)){add('Detailed metric families detected',String(metricNames.length));const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Available metric names';details.append(summary);const names=document.createElement('p');names.textContent=metricNames.join(', ')||'No matching metric families returned';details.append(names);provider.append(details);}
  for(const item of results)add(item.endpoint,item.status===200?'Connected':item.status===403?'Permission denied':item.status===401?'Token rejected or expired':'Unavailable');
  }}catch{if(ticket===infraTicket&&session===epoch)provider.textContent='Provider analytics unavailable; database metrics remain available.';}
 
