@@ -876,7 +876,7 @@ $('onboard-form').onsubmit=async e=>{
  try{const {data:existing,error:lookup}=await db.from('restaurants').select('id,name,slug').eq('id',d.id).maybeSingle();if(lookup)throw lookup;if(!existing){const {error}=await db.from('restaurants').insert({id:d.id,name:d.name,slug:d.slug,status:'active',package_code:d.packageCode,ar_dish_limit:d.packageCode==='premium'?5:0,table_count:Number(d.tables),tax_percent:Number(d.tax),service_charge_percent:Number(d.service),cash_enabled:d.cash,card_enabled:d.card,logo_url:d.logo||null,...Object.fromEntries(themeKeys.map((k,i)=>[k,d.colors[i]]))});if(error)throw error;}if(session!==epoch)return;d.step=d.packageCode==='starter'?6:4;if(d.step===6){d.plan='Starter';d.fee='3000';d.start=pakistanToday();d.expiry='';}onboardPersist();onboardRender();message('Restaurant created: '+d.name+' — continue account setup.');await refreshRestaurants();}catch(err){if(session===epoch)status.textContent='Creation not confirmed: '+err.message+' — retry using the same draft.';}finally{onboardBusy=false;for(const b of $('onboard-form').querySelectorAll('button'))b.disabled=false;if(onboardDraft&&session===epoch)$('onboard-back').disabled=onboardDraft.step===0||onboardDraft.step>=4;}
 };
 
-const viewTitles={'design-studio':'Design Studio',dashboard:'Overview',restaurants:'Restaurants',settings:'Restaurant settings',branding:'Themes & branding',subscriptions:'Subscriptions',payments:'Payments',menu:'Menu management',kitchen:'Kitchen management',owners:'Owner management',analytics:'Analytics'};
+const viewTitles={infrastructure:'Infrastructure','design-studio':'Design Studio',dashboard:'Overview',restaurants:'Restaurants',settings:'Restaurant settings',branding:'Themes & branding',subscriptions:'Subscriptions',payments:'Payments',menu:'Menu management',kitchen:'Kitchen management',owners:'Owner management',analytics:'Analytics'};
 function showView(view){
  if(view!=='branding' && selectedRestaurant && !$('branding-section').classList.contains('view-hidden') && !$('branding-section').hidden){if(brandingBusy||!allowLeaveBranding())return;selectedRestaurant=null;++brandingRequest;$('branding-section').hidden=true;}
  if(!Object.hasOwn(viewTitles,view))view='dashboard';
@@ -886,7 +886,23 @@ function showView(view){
  if(view==='kitchen')ksLoad();else ksClose();
  if(view==='owners')owLoad();else owClose();
  if(view==='analytics')anOpen();else anReset();
+ if(view==='infrastructure')loadInfrastructure();else {++infraTicket;$('infra-metrics').replaceChildren();$('infra-status').textContent='';}
 }
+let infraTicket=0;
+async function loadInfrastructure(){
+ const ticket=++infraTicket, session=epoch, panel=$('infra-metrics'), status=$('infra-status');
+ panel.replaceChildren();status.textContent='Loading live metrics…';
+ try{
+ const {data,error}=await db.rpc('get_armenu_infrastructure');
+ if(ticket!==infraTicket||session!==epoch||$('dashboard').hidden)return;
+ if(error||!data)throw error||Error('Metrics unavailable');
+ const mb=v=>Number.isFinite(Number(v))?(Number(v)/1000000).toFixed(2)+' MB':'Unavailable';
+ const rows=[['Database size',mb(data.database_bytes)],['Storage object bytes',mb(data.media_bytes)],['Restaurants',data.restaurants],['Active restaurants',data.active_restaurants],['Hosting plan','Not connected'],['Monthly bandwidth','Not connected'],['Realtime connections','Not connected'],['Hosting cost','Not connected'],['Upgrade recommendation','Connect provider quotas to calculate']];
+ for(const [label,value] of rows){const box=document.createElement('div');box.className='billing-stat';const title=document.createElement('small');title.textContent=label;const val=document.createElement('strong');val.textContent=String(value??'Unavailable');box.append(title,document.createElement('br'),val);panel.append(box);}
+ status.textContent='Last checked: '+new Date(data.checked_at).toLocaleString()+' · Database reachable';
+ }catch(e){if(ticket===infraTicket&&session===epoch)status.textContent='Metrics unavailable. Try refreshing.';}
+}
+$('infra-refresh').addEventListener('click',loadInfrastructure);
 function renderPickers(restaurants){
  document.querySelectorAll('[data-picker]').forEach(panel=>{
  panel.replaceChildren();
