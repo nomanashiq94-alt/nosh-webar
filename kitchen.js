@@ -51,16 +51,16 @@ function beep(){
   stopTones();
   if(paused || !signedIn || !soundEnabled || audioContext?.state!=='running')return;
   const now=audioContext.currentTime;
-  for(const offset of [0,0.25]){
+  for(const offset of [0,0.34]){
     const tone=audioContext.createOscillator(), gain=audioContext.createGain();
-    tone.type='sine';tone.frequency.value=880;
+    tone.type='sine';tone.frequency.value=offset===0?1050:1350;
     gain.gain.setValueAtTime(0.001,now+offset);
-    gain.gain.exponentialRampToValueAtTime(0.55*alertVolume/100,now+offset+0.015);
-    gain.gain.setValueAtTime(0.55*alertVolume/100,now+offset+0.085);
-    gain.gain.exponentialRampToValueAtTime(0.001,now+offset+0.19);
+    gain.gain.exponentialRampToValueAtTime(0.95*alertVolume/100,now+offset+0.015);
+    gain.gain.setValueAtTime(0.95*alertVolume/100,now+offset+0.21);
+    gain.gain.exponentialRampToValueAtTime(0.001,now+offset+0.28);
     tone.connect(gain);gain.connect(audioContext.destination);tones.add(tone);
     tone.onended=()=>{tones.delete(tone);tone.disconnect();gain.disconnect();};
-    tone.start(now+offset);tone.stop(now+offset+0.2);
+    tone.start(now+offset);tone.stop(now+offset+0.29);
   }
 }
 function syncAlarm(){
