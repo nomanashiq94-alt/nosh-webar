@@ -1,7 +1,7 @@
 const STATUSES = ['Received','Preparing','Ready','Served','Cancelled'];
 const NEXT_STATUS={Received:['Preparing','Cancelled'],Preparing:['Ready','Cancelled'],Ready:['Served','Cancelled'],Served:[],Cancelled:[]};
 const allowedNext=status=>Object.hasOwn(NEXT_STATUS,status)?NEXT_STATUS[status]:[];
-const statusUpdates=new Set();
+const statusUpdates=new Map();
 let db, channel, orders=[], generation=0, request=0, signedIn=false;
 let kitchenRestaurantId = null;
 let kitchenView = 'active';
@@ -51,16 +51,15 @@ function beep(){
   stopTones();
   if(paused || !signedIn || !soundEnabled || audioContext?.state!=='running')return;
   const now=audioContext.currentTime;
-  for(const offset of [0,0.34]){
+  for(const offset of [0,0.25]){
     const tone=audioContext.createOscillator(), gain=audioContext.createGain();
-    tone.type='sine';tone.frequency.value=offset===0?1050:1350;
+    tone.type='sine';tone.frequency.value=880;
     gain.gain.setValueAtTime(0.001,now+offset);
-    gain.gain.exponentialRampToValueAtTime(0.95*alertVolume/100,now+offset+0.015);
-    gain.gain.setValueAtTime(0.95*alertVolume/100,now+offset+0.21);
-    gain.gain.exponentialRampToValueAtTime(0.001,now+offset+0.28);
+    gain.gain.exponentialRampToValueAtTime(0.95*alertVolume/100,now+offset+0.025);
+    gain.gain.exponentialRampToValueAtTime(0.001,now+offset+0.19);
     tone.connect(gain);gain.connect(audioContext.destination);tones.add(tone);
     tone.onended=()=>{tones.delete(tone);tone.disconnect();gain.disconnect();};
-    tone.start(now+offset);tone.stop(now+offset+0.29);
+    tone.start(now+offset);tone.stop(now+offset+0.2);
   }
 }
 function syncAlarm(){
@@ -136,7 +135,10 @@ async function refreshOrders(recovery=false){
   const [active,history]=await Promise.all([query(false),view==='history'?query(true):Promise.resolve(null)]);
   if(epoch!==generation || ticket!==request || view!==kitchenView)return;
   if(active.error){pauseKitchen();return false;}
-  orders=active.data||[];pendingKnown=true;syncAlarm();
+  orders=(active.data||[]).map(row=>{
+    const saving=statusUpdates.get(row.id);
+    return saving && row.status===saving.expected ? {...row,status:saving.status} : row;
+  });pendingKnown=true;syncAlarm();
   if(view==='history'){
     if(epoch!==generation || ticket!==request || view!==kitchenView)return;
     if(history.error){pauseKitchen();return false;}
@@ -149,15 +151,30 @@ async function changeOrderStatus(id,status){
   const order=orders.find(o=>o.id===id);
   if(!order||order.archived||!allowedNext(order.status).includes(status)){renderKitchen();updateControls();return;}
   const expected=order.status, restaurantId=kitchenRestaurantId, epoch=generation;
-  statusUpdates.add(id);
+  statusUpdates.set(id,{expected,status});
+  order.status=status;
+  syncAlarm();
   renderedOrderKey=null;
+  let saved=false;
   try{
-    const {data,error}=await db.from('orders').update({status}).eq('id',id).eq('restaurant_id',restaurantId).eq('status',expected).eq('archived',false).select('id');
+    renderKitchenIfChanged();updateControls();
+    const {data,error}=await db.from('orders').update({status}).eq('id',id).eq('restaurant_id',restaurantId).eq('status',expected).eq('archived',false).select('id').abortSignal(AbortSignal.timeout(8000));
     if(epoch!==generation)return;
-    if(error||!data?.length)message('Status not saved: '+(error?.message||'Order changed by another staff member. Refreshing…'));
-    await refreshOrders();
-  }catch(error){if(epoch===generation){message('Status confirmation unavailable. Refreshing…');await refreshOrders();}}
-  finally{statusUpdates.delete(id);if(epoch===generation)updateControls();}
+    saved=!error && !!data?.length;
+    if(!saved)message('Status not confirmed. Refreshing… '+(error?.message||'Order may have changed.'));
+  }catch(error){
+    if(epoch===generation)message('Status confirmation unavailable. Refreshing…');
+  }finally{
+    if(epoch===generation){
+      statusUpdates.delete(id);
+      // Discard reads started before this write settled.
+      ++request;
+      const current=orders.find(o=>o.id===id);
+      if(!saved && current?.status===status)current.status=expected;
+      syncAlarm();renderKitchenIfChanged();updateControls();
+      scheduleLiveRefresh();
+    }
+  }
 }
 async function clearOrders(){
   if(paused||!navigator.onLine||!signedIn || !kitchenRestaurantId || kitchenView!=='active')return;
