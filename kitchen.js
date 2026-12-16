@@ -23,16 +23,40 @@ function renderBill(o){
 function message(text){el('connection').textContent=text;}
 let audioContext, soundEnabled=false, beepTimer=null, pendingKnown=false;
 let tones=new Set();
+const volumeKey='armenu.kitchen.volume';
+let alertVolume=100;
+try{
+  const saved=localStorage.getItem(volumeKey);
+  if(saved!==null && /^(100|[0-9]{1,2})$/.test(saved))alertVolume=Number(saved);
+}catch{}
+const volumeControl=document.createElement('label');
+volumeControl.className='flex items-center gap-2 text-sm';
+volumeControl.innerHTML='Volume <input type="range" min="0" max="100" style="width:8rem;accent-color:#f59e0b"> <output></output>';
+el('sound-test').after(volumeControl);
+const slider=volumeControl.querySelector('input');
+const volumeText=volumeControl.querySelector('output');
+slider.value=String(alertVolume);
+volumeText.textContent=alertVolume+'%';
+slider.oninput=()=>{
+  alertVolume=Number(slider.value);
+  volumeText.textContent=alertVolume+'%';
+  try{localStorage.setItem(volumeKey,String(alertVolume));}catch{}
+  if(!alertVolume)stopAlarm();
+  syncAlarm();
+};
 function stopTones(){for(const tone of tones){try{tone.stop();}catch{}} tones.clear();}
 function stopAlarm(){clearInterval(beepTimer);beepTimer=null;stopTones();}
 function beep(){
+  if(!alertVolume)return;
+  stopTones();
   if(paused || !signedIn || !soundEnabled || audioContext?.state!=='running')return;
   const now=audioContext.currentTime;
   for(const offset of [0,0.25]){
     const tone=audioContext.createOscillator(), gain=audioContext.createGain();
     tone.type='sine';tone.frequency.value=880;
     gain.gain.setValueAtTime(0.001,now+offset);
-    gain.gain.exponentialRampToValueAtTime(0.18,now+offset+0.025);
+    gain.gain.exponentialRampToValueAtTime(0.55*alertVolume/100,now+offset+0.015);
+    gain.gain.setValueAtTime(0.55*alertVolume/100,now+offset+0.085);
     gain.gain.exponentialRampToValueAtTime(0.001,now+offset+0.19);
     tone.connect(gain);gain.connect(audioContext.destination);tones.add(tone);
     tone.onended=()=>{tones.delete(tone);tone.disconnect();gain.disconnect();};
@@ -44,9 +68,9 @@ function syncAlarm(){
   el('sound-panel').hidden=!signedIn;
   el('pending-count').textContent='Pending orders: '+(pendingKnown?count:'checking…');
   el('sound-toggle').textContent=soundEnabled?'Mute Sound':'Enable Sound';
-  el('sound-status').textContent=!soundEnabled?'Sound off · enable after opening this page.':audioContext?.state!=='running'?'Audio paused by browser · mute and enable again.':!pendingKnown?'Sound enabled · checking orders…':count?'Sound enabled · awaiting acceptance':'Sound enabled · waiting for new orders';
-  if(paused || !signedIn || !soundEnabled || !count || audioContext?.state!=='running'){stopAlarm();return;}
-  if(beepTimer===null){beep();beepTimer=setInterval(beep,2500);}
+  el('sound-status').textContent=!alertVolume?'Volume at 0% · raise volume to hear alerts.':!soundEnabled?'Sound off · enable after opening this page.':audioContext?.state!=='running'?'Audio paused by browser · mute and enable again.':!pendingKnown?'Sound enabled · checking orders…':count?'Sound enabled · awaiting acceptance':'Sound enabled · waiting for new orders';
+  if(paused || !signedIn || !soundEnabled || !alertVolume || !count || audioContext?.state!=='running'){stopAlarm();return;}
+  if(beepTimer===null){beep();beepTimer=setInterval(beep,2000);}
 }
 async function enableSound(){
   if(paused||!signedIn)return false;
@@ -60,7 +84,7 @@ async function enableSound(){
   }catch(error){soundEnabled=false;syncAlarm();el('sound-status').textContent=error.message;return false;}
 }
 el('sound-toggle').onclick=async()=>{if(soundEnabled){soundEnabled=false;syncAlarm();}else await enableSound();};
-el('sound-test').onclick=async()=>{if(await enableSound()){if(beepTimer===null)beep();}};
+el('sound-test').onclick=async()=>{const active=beepTimer!==null;if(await enableSound() && (active || beepTimer===null))beep();};
 function switchKitchenView(view){
   if(!['active','history','tables'].includes(view)|| (view==='tables'&&(!tableEnabled||!signedIn)))return;
   const changed=kitchenView!==view;
