@@ -168,7 +168,18 @@ async function refreshRestaurants() {
     const openMenu=document.createElement('a');openMenu.className='restaurant-edit';openMenu.textContent='Open menu';const menuUrl=new URL('./',location.href);menuUrl.searchParams.set('restaurant',r.slug);openMenu.href=menuUrl.href;openMenu.target='_blank';openMenu.rel='noopener noreferrer';
     const qr=document.createElement('button');qr.type='button';qr.textContent='QR card';qr.onclick=()=>openRestaurantQR(r,menuUrl.href);
     const pkg=document.createElement('button');pkg.type='button';pkg.textContent='Package Management';pkg.onclick=()=>openPackageManagement(r);
-    li.append(strong, small, edit, manage, subscription, payments, settings, security, copy, openMenu,qr,pkg); list.append(li);
+    const slugEdit=document.createElement('button'); slugEdit.type='button'; slugEdit.className='restaurant-edit'; slugEdit.textContent='Edit URL Slug';
+    slugEdit.onclick=async()=>{
+      const value=prompt('New URL slug for '+r.name+' (old QR links remain valid):',r.slug);
+      if(value===null)return;
+      const next=value.trim().toLowerCase();
+      if(next===r.slug)return;
+      if(next.length>120||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(next)){message('Invalid slug. Use lowercase letters, numbers and hyphens.');return;}
+      if(!confirm('Change '+r.slug+' to '+next+'?'))return;
+      slugEdit.disabled=true;
+      try{const {data,error}=await db.from('restaurants').update({slug:next}).eq('id',r.id).eq('slug',r.slug).select('id').single();if(error||!data)throw error||Error('Restaurant changed; refresh and retry.');await refreshRestaurants();message('URL slug updated. Old QR links remain valid.');}catch(e){message(e.message||'Slug update failed.');}finally{slugEdit.disabled=false;}
+    };
+    li.append(strong, small, edit, manage, subscription, payments, settings, slugEdit, security, copy, openMenu,qr,pkg); list.append(li);
   }
   filterRestaurants();
   await refreshBillingOverview(data || [],Promise.resolve(billing),sessionEpoch);
