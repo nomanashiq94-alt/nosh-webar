@@ -62,13 +62,46 @@ function beep(){
     tone.start(now+offset);tone.stop(now+offset+0.2);
   }
 }
+let waiterCalls=[], waiterSeq=0;
+const waiterPanel=document.createElement('section');
+waiterPanel.hidden=true;
+el('sound-panel').before(waiterPanel);
+async function loadWaiters(){
+  if(!signedIn||!kitchenRestaurantId||paused)return;
+  const seq=++waiterSeq,epoch=generation,rid=kitchenRestaurantId;
+  try{
+    const {data,error}=await db.from('waiter_calls').select('table_number,called_at').eq('restaurant_id',rid).eq('done',false).order('called_at');
+    if(epoch!==generation||seq!==waiterSeq)return;
+    if(error)throw error;
+    waiterCalls=data;
+    waiterPanel.replaceChildren();
+    waiterPanel.hidden=!data.length;
+    for(const call of data){
+      const row=document.createElement('div'),btn=document.createElement('button');
+      row.className='flex items-center justify-between gap-3 p-3 rounded-xl bg-amber-400 text-slate-950 font-bold mb-2';
+      row.textContent='🔔 Waiter requested · Table '+call.table_number+' · '+new Date(call.called_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+      btn.textContent='Done';btn.className='rounded-lg bg-slate-950 text-white px-4 py-3';
+      btn.onclick=async()=>{
+        if(paused||epoch!==generation)return;
+        btn.disabled=true;
+        try{
+          const result=await db.from('waiter_calls').update({done:true}).eq('restaurant_id',rid).eq('table_number',call.table_number).eq('called_at',call.called_at).select('done');
+          if(result.error)throw result.error;
+        }catch{if(epoch===generation)message('Could not confirm waiter call. Please retry.');}
+        finally{btn.disabled=false;if(epoch===generation)void loadWaiters();}
+      };
+      row.append(btn);waiterPanel.append(row);
+    }
+    syncAlarm();
+  }catch{if(epoch===generation&&seq===waiterSeq)message('Waiter alerts unavailable. Retrying…');}
+}
 function syncAlarm(){
   const count=orders.filter(o=>o.status==='Received').length;
   el('sound-panel').hidden=!signedIn;
   el('pending-count').textContent='Pending orders: '+(pendingKnown?count:'checking…');
   el('sound-toggle').textContent=soundEnabled?'Mute Sound':'Enable Sound';
-  el('sound-status').textContent=!alertVolume?'Volume at 0% · raise volume to hear alerts.':!soundEnabled?'Sound off · enable after opening this page.':audioContext?.state!=='running'?'Audio paused by browser · mute and enable again.':!pendingKnown?'Sound enabled · checking orders…':count?'Sound enabled · awaiting acceptance':'Sound enabled · waiting for new orders';
-  if(paused || !signedIn || !soundEnabled || !alertVolume || !count || audioContext?.state!=='running'){stopAlarm();return;}
+  el('sound-status').textContent=!alertVolume?'Volume at 0% · raise volume to hear alerts.':!soundEnabled?'Sound off · enable after opening this page.':audioContext?.state!=='running'?'Audio paused by browser · mute and enable again.':!pendingKnown?'Sound enabled · checking orders…':waiterCalls.length?'Sound enabled · waiter requested':count?'Sound enabled · awaiting acceptance':'Sound enabled · waiting for new orders';
+  if(paused || !signedIn || !soundEnabled || !alertVolume || (!count && !waiterCalls.length) || audioContext?.state!=='running'){stopAlarm();return;}
   if(beepTimer===null){beep();beepTimer=setInterval(beep,2000);}
 }
 async function enableSound(){
@@ -291,7 +324,7 @@ async function sessionChanged(session){
   clearKitchenBranding();
   resetTables();
   signedIn=false;paused=false;networkEpoch++;updateControls();
-  soundEnabled=false;pendingKnown=false;stopAlarm();syncAlarm();
+  waiterCalls=[];waiterPanel.hidden=true;waiterPanel.replaceChildren();soundEnabled=false;pendingKnown=false;stopAlarm();syncAlarm();
   kitchenRestaurantId = null;
   if(channel){db.removeChannel(channel);channel=null;}
   orders=[];historyOrders=[];el('kitchen-list').replaceChildren();el('kitchen-stats').textContent='';
@@ -305,12 +338,13 @@ async function sessionChanged(session){
   if(data.is_active!==true){await revokeKitchen('Kitchen account disabled. Contact your administrator.');return;}
   if(!data.restaurant_id){await revokeKitchen('No restaurant assigned to this kitchen account.');return;}
   kitchenRestaurantId=data.restaurant_id;
-  signedIn=true;updateControls();void refreshKitchenBranding();void loadTables();syncAlarm();message('Connecting live orders…');
+  signedIn=true;void loadWaiters();updateControls();void refreshKitchenBranding();void loadTables();syncAlarm();message('Connecting live orders…');
   channel=db.channel('kitchen-orders').on('postgres_changes',
     {event:'*',schema:'public',table:'orders',filter:'restaurant_id=eq.'+kitchenRestaurantId},()=>{if(epoch===generation)scheduleLiveRefresh();})
+    .on('postgres_changes',{event:'*',schema:'public',table:'waiter_calls',filter:'restaurant_id=eq.'+kitchenRestaurantId},()=>{if(epoch===generation)void loadWaiters();})
     .subscribe(status=>{
       if(epoch!==generation)return;
-      if(status==='SUBSCRIBED'){if(paused){recoverKitchen().catch(()=>pauseKitchen());return;}message('Live connected · auto refresh backup every 15 seconds');refreshOrders().catch(()=>pauseKitchen());}
+      if(status==='SUBSCRIBED'){void loadWaiters();if(paused){recoverKitchen().catch(()=>pauseKitchen());return;}message('Live connected · auto refresh backup every 15 seconds');refreshOrders().catch(()=>pauseKitchen());}
       else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status))
         message('Live connection interrupted · retrying with 15-second refresh backup');
     });
@@ -397,6 +431,7 @@ try{
       setTimeout(()=>sessionChanged(session).catch(e=>message(e.message)),0);
   });
   setInterval(()=>recoverKitchen().catch(()=>pauseKitchen()),5000);
+  setInterval(()=>void loadWaiters(),15000);
   setInterval(()=>refreshOrders().catch(e=>message(e.message)),15000);
   window.addEventListener('online',()=>recoverKitchen().catch(()=>pauseKitchen()));
   window.addEventListener('offline',()=>{networkEpoch++;pauseKitchen();});
