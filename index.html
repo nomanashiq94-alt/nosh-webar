@@ -95,6 +95,7 @@
         </div>
       </div>
 
+       <button hidden id="waiter-open" type="button" onclick="openWaiter()" class="rounded-xl border border-amber-400 text-amber-400 text-xs font-bold px-2 py-2 mx-1 shrink-0"><i class="fa-solid fa-bell"></i> Call Waiter</button>
        <!-- Header Cart Icon -->
       <button onclick="toggleCartDrawer()" class="relative p-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-white transition">
         <i class="fa-solid fa-basket-shopping text-base"></i>
@@ -102,6 +103,15 @@
       </button>
     </div>
   </header>
+  <dialog id="waiter-dialog" style="margin:auto;width:min(90vw,360px);background:#111827;color:white;border-radius:18px;padding:22px">
+    <form id="waiter-form" class="space-y-4">
+      <div class="flex justify-between items-center"><strong>Call Waiter</strong><button type="button" onclick="this.closest('dialog').close()" aria-label="Close" class="px-3 text-xl">×</button></div>
+      <label class="block">Table number<select id="waiter-table" required class="block mt-2 w-full rounded-xl bg-slate-800 p-3"></select></label>
+      <input id="waiter-pin" hidden disabled inputmode="numeric" type="password" maxlength="4" pattern="[0-9]{4}" placeholder="4-digit table PIN" aria-label="Table PIN" class="w-full rounded-xl bg-slate-800 p-3">
+      <p id="waiter-feedback" role="status" class="text-sm text-amber-300"></p>
+      <button id="waiter-send" type="submit" class="w-full rounded-xl bg-amber-400 text-black p-3 font-bold">Send request</button>
+    </form>
+  </dialog>
 
   <p id="menu-connection" role="status" class="max-w-md mx-auto px-4 pt-3 text-xs text-slate-400 w-full">Connecting menu…</p>
   <section id="ordering-notice" role="status" aria-live="polite" class="max-w-md mx-auto px-4 pt-3 w-full">
@@ -549,7 +559,45 @@
       pay.required=true;
       updateCartUI();
     }
+    function openWaiter(){
+      if(!orderingAllowed())return;
+      const get=id=>document.getElementById('waiter-'+id);
+      const table=get('table'),pin=get('pin'),send=get('send'),note=get('feedback'),dialog=get('dialog');
+      const rid=activeRestaurantId,device=deviceId();
+      table.replaceChildren(new Option('Select table',''));
+      for(let n=1;n<=restaurantSettings.table_count;n++)table.add(new Option('Table '+n,n));
+      const last=sessionStorageSafe('waiter-table:'+rid);
+      if(last && Number(last)<=restaurantSettings.table_count)table.value=last;
+      function sessionStorageSafe(key){try{return sessionStorage.getItem(key)}catch{return null}}
+      function resetCall(){
+        pin.hidden=pin.disabled=true;pin.value='';note.textContent='';send.disabled=false;send.textContent='Send request';
+      }
+      table.disabled=false;table.onchange=resetCall;resetCall();
+      const form=get('form');
+      form.onsubmit=async function submitCall(e){
+        e.preventDefault();
+        if(send.disabled||!orderingAllowed()||rid!==activeRestaurantId)return;
+        const num=Number(table.value);
+        const proof=sessionStorageSafe('nosh-table-proof:'+rid+':'+num+':'+device);
+        table.disabled=send.disabled=true;note.textContent='Sending…';
+        try{
+          const {data,error}=await menuDb.rpc('call_waiter',{p_restaurant_id:rid,p_table:num,p_device_id:device,p_pin:pin.value||null,p_proof:proof});
+          if(form.onsubmit!==submitCall)return;
+          if(error)throw error;
+          if(data==='sent'||data==='pending'){
+            try{sessionStorage.setItem('waiter-table:'+rid,String(num))}catch{}
+            note.textContent='Table '+num+(data==='sent'?' · Waiter requested.':' · A request is already pending.');
+            pin.value='';pin.hidden=pin.disabled=true;send.textContent='Requested';return;
+          }
+          if(data==='pin'||data==='invalid'){pin.hidden=pin.disabled=false;pin.required=true;pin.value='';pin.focus();}
+          note.textContent=({pin:'Enter your table PIN.',invalid:'Incorrect PIN. Try again.',closed:'Table session closed. Please ask staff.',limited:'Too many attempts. Try again in 5 minutes.',recent:'Recently called. Please wait one minute.'})[data]||'Service unavailable. Please ask staff.';
+        }catch{if(form.onsubmit===submitCall)note.textContent='Could not confirm. Please retry.';}
+        if(form.onsubmit===submitCall)table.disabled=send.disabled=false;
+      };
+      dialog.showModal();
+    }
     function syncOrderingControls() {
+      document.getElementById('waiter-open').hidden=!orderingAllowed();
       const allowed = orderingAllowed();
       document.getElementById('ordering-notice').hidden = allowed;
       document.getElementById('ordering-title').textContent = (orderingState === 'blocked' || (restaurantSettings && !restaurantSettings.cash_enabled && !restaurantSettings.card_enabled)) ? 'Online ordering temporarily unavailable' : 'Checking online ordering…';
