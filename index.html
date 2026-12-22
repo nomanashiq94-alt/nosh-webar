@@ -1092,6 +1092,7 @@ if(securePilot()){
         pendingOrder=null;pendingSignature='';try{sessionStorage.removeItem(pendingKey);}catch{}
       } catch(error) {
         if(String(error.message).includes('SECURE_CHECKOUT_REQUIRED')){checkoutSecure=true;alert('Security settings changed. Please verify and retry.');}
+        else if (String(error.message).includes('ORDER_RATE_LIMIT')) { alert('Too many orders at this table. Please wait before trying again. Your cart is kept.'); }
         else if (String(error.message).includes('Restaurant ordering is temporarily unavailable')) {
           ++statusRequest; setOrderingState('blocked'); closeCheckoutModal();
         } else { alert('Order confirmation failed. '+error.message+' Your cart is kept; retry from this page to confirm.'); }
