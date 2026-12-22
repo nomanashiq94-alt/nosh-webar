@@ -1083,13 +1083,51 @@ $('an-refresh').onclick=anLoad;
 for(const id of ['an-start','an-end','an-restaurant'])$(id).addEventListener('change',()=>{if(id!=='an-restaurant')$('an-period').value='custom';anReset();$('an-status').textContent='Filters changed. Select Load report.';});
 
 
+function mapsLink(raw){
+  if(typeof raw!=='string'||raw.length>4096)throw Error('Paste one valid Google Maps link.');
+  let u;try{u=new URL(raw.trim());}catch{throw Error('Paste a full HTTPS Google Maps link.');}
+  if(u.protocol!=='https:'||u.username||u.password||u.port)throw Error('Only HTTPS Google Maps links are accepted.');
+  const short=(u.hostname==='maps.app.goo.gl'&&/^\/[A-Za-z0-9_-]{3,200}\/?$/.test(u.pathname))||(u.hostname==='goo.gl'&&/^\/maps\/[A-Za-z0-9_-]{3,200}\/?$/.test(u.pathname));
+  if(short){u.search='';u.hash='';return {kind:'short',url:u.href};}
+  const domains=['google.com','google.com.pk','google.co.uk','google.ca','google.com.au','google.co.in','google.ae','google.de','google.fr','google.es','google.it','google.com.ph','google.co.th','google.com.kh','google.com.vn','google.com.sa','google.co.id','google.com.sg','google.co.jp','google.com.br','google.co.nz','google.com.my','google.nl','google.be','google.ch','google.ie','google.com.tr','google.co.za','google.com.mx','google.com.ar','google.pl','google.se','google.dk'];
+  const goodHost=domains.some(d=>u.hostname===d||u.hostname==='www.'+d||u.hostname==='maps.'+d);
+  if(!goodHost||(!/^\/maps(?:\/|$)/.test(u.pathname)&&!(u.hostname.startsWith('maps.')&&u.pathname==='/')))throw Error('Only Google Maps links are accepted.');
+  if(/^\/maps\/dir(?:\/|$)/.test(u.pathname)||['destination','origin','waypoints'].some(k=>u.searchParams.has(k)))throw Error('Use a restaurant place or dropped-pin link, not a directions link.');
+  let path;try{path=decodeURIComponent(u.pathname);}catch{throw Error('Invalid Google Maps link.');}
+  const num='[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)';
+  const pair=new RegExp('^\\s*('+num+')\\s*,\\s*('+num+')\\s*$');
+  const valid=(a,b,source)=>{
+    const latitude=Number(a),longitude=Number(b);
+    if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)throw Error('Coordinates are outside valid GPS ranges.');
+    return {kind:'coordinates',latitude,longitude,source,url:u.href};
+  };
+  const places=[...path.matchAll(new RegExp('!3d('+num+')!4d('+num+')(?=!|/|$)','g'))];
+  if(places.length){
+    const unique=new Set(places.map(m=>Number(m[1])+','+Number(m[2])));
+    if(unique.size!==1)throw Error('Link contains several locations. Share an individual restaurant pin.');
+    return valid(places[0][1],places[0][2],'pin');
+  }
+  for(const key of ['query','q']){
+    const value=u.searchParams.get(key);if(!value)continue;
+    const m=value.match(pair);if(m)return valid(m[1],m[2],u.searchParams.has('query_place_id')?'center':'pin');
+  }
+  const dropped=path.match(new RegExp('^/maps/(?:place|search)/('+num+')\\s*,\\s*('+num+')(?:/|$)'));
+  if(dropped)return valid(dropped[1],dropped[2],'pin');
+  const center=path.match(new RegExp('/@('+num+'),('+num+')(?:,|/|$)'));
+  if(center)return valid(center[1],center[2],'center');
+  for(const key of ['center','ll']){
+    const m=u.searchParams.get(key)?.match(pair);if(m)return valid(m[1],m[2],'center');
+  }
+  return {kind:'unresolved',url:u.href};
+}
+
 // Per-branch location-based order protection.
 let geoDialog=null;
 async function openGeoSecurity(r){
  if(geoDialog)geoDialog.remove();
  const d=document.createElement('dialog');geoDialog=d;const sessionEpoch=epoch;
  d.style.cssText='max-width:min(92vw,480px);width:100%;padding:24px;border-radius:16px;background:Canvas;color:CanvasText;border:1px solid GrayText';
- d.innerHTML='<h2>Geo-fencing</h2><p id="geo-name"></p><p id="geo-status" role="status">Loading…</p><form id="geo-form" hidden><label><input type="checkbox" id="geo-enabled"> Enable location-based ordering</label><p class="hint">Customers can browse from anywhere. Orders and waiter calls require a fresh GPS fix when enabled. Secure checkout (Turnstile) is also required; existing table PIN settings are unchanged.</p><label>Restaurant latitude<input id="geo-lat" type="number" min="-90" max="90" step="any" placeholder="31.5204"></label><label>Restaurant longitude<input id="geo-lon" type="number" min="-180" max="180" step="any" placeholder="74.3587"></label><button type="button" id="geo-current">Use current location</button><p class="hint">Only use your current location while physically at this branch. Otherwise enter its exact GPS coordinates from a map.</p><label>Allowed radius (meters)<input id="geo-radius" type="number" min="100" max="300" step="1" required value="150"></label><p class="hint">150 m recommended. GPS accuracy affects borderline requests. Keep table PIN enabled for stronger protection.</p><button type="submit" id="geo-save">Save geo-fencing</button></form><button type="button" id="geo-close">Close</button>';
+ d.innerHTML='<h2>Geo-fencing</h2><p id="geo-name"></p><p id="geo-status" role="status">Loading…</p><form id="geo-form" hidden><label><input type="checkbox" id="geo-enabled"> Enable location-based ordering</label><p class="hint">Customers can browse from anywhere. Orders and waiter calls require a fresh GPS fix when enabled. Secure checkout (Turnstile) is also required; existing table PIN settings are unchanged.</p><fieldset style="margin:12px 0;padding:12px;border:1px solid GrayText;border-radius:10px"><legend>Google Maps link</legend><label>Paste restaurant location link<input id="geo-maps-input" type="text" inputmode="url" maxlength="4096" placeholder="https://maps.app.goo.gl/…" autocomplete="off"></label><button type="button" id="geo-extract">Extract GPS coordinates</button><p class="hint">Supports full Google Maps links and share links. Review the extracted pin before saving.</p></fieldset><label>Restaurant latitude<input id="geo-lat" type="number" min="-90" max="90" step="any" placeholder="31.5204"></label><label>Restaurant longitude<input id="geo-lon" type="number" min="-180" max="180" step="any" placeholder="74.3587"></label><button type="button" id="geo-current">Use current location</button> <a id="geo-preview" target="_blank" rel="noopener noreferrer" hidden>Preview coordinates on Google Maps</a><p class="hint">Only use your current location while physically at this branch. Otherwise enter its exact GPS coordinates from a map.</p><label>Allowed radius (meters)<input id="geo-radius" type="number" min="100" max="300" step="1" required value="150"></label><p class="hint">150 m recommended. GPS accuracy affects borderline requests. Keep table PIN enabled for stronger protection.</p><button type="submit" id="geo-save">Save geo-fencing</button></form><button type="button" id="geo-close">Close</button>';
  document.body.append(d);const q=id=>d.querySelector('#geo-'+id);
  const current=()=>d.isConnected&&geoDialog===d&&sessionEpoch===epoch;
  q('name').textContent=r.name;
@@ -1099,25 +1137,54 @@ async function openGeoSecurity(r){
   if(!current())return;if(error||!data)throw Error(error?.message||'Security configuration missing.');
   let revision=data.revision,enabled=data.geo_enabled;
   q('enabled').checked=enabled;q('lat').value=data.geo_latitude??'';q('lon').value=data.geo_longitude??'';q('radius').value=data.geo_radius_m;
+  function preview(){
+    const a=q('lat').value,b=q('lon').value;
+    const lat=Number(a),lon=Number(b),valid=a!==''&&b!==''&&Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180;
+    const link=q('preview');link.hidden=!valid;
+    if(valid)link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(lat+','+lon);
+    else link.removeAttribute('href');
+  }
+  const busy=on=>{q('save').disabled=q('current').disabled=q('extract').disabled=q('maps-input').disabled=q('lat').disabled=q('lon').disabled=on;};
+  q('lat').addEventListener('input',preview);q('lon').addEventListener('input',preview);preview();
   q('form').hidden=false;q('status').textContent='Settings loaded.';
+  q('maps-input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();q('extract').click();}});
+  q('extract').onclick=async()=>{
+    if(!current()||q('extract').disabled)return;
+    busy(true);q('status').textContent='Extracting map coordinates…';
+    try{
+      let result=mapsLink(q('maps-input').value);
+      if(result.kind==='short'){
+        q('status').textContent='Expanding Google Maps share link…';
+        const {data,error}=await db.functions.invoke('resolve-maps-link',{body:{url:result.url}});
+        if(error){let message;try{message=(await error.context.json()).error;}catch{}throw Error(message||'Share link expansion failed. Open it and copy the full URL or enter coordinates manually.');}
+        result={kind:'coordinates',...data};
+      }
+      if(!current())return;
+      if(result.kind!=='coordinates'||!Number.isFinite(result.latitude)||!Number.isFinite(result.longitude)||Math.abs(result.latitude)>90||Math.abs(result.longitude)>180||!['pin','center'].includes(result.source))throw Error('No GPS coordinates found. Copy the dropped-pin coordinates from Google Maps and enter them manually.');
+      if(result.source==='center'&&!confirm('This link contains a map center, not a verified restaurant pin. Use these approximate coordinates? Review the location on the map before saving.')){q('status').textContent='Coordinates unchanged. Share a dropped-pin link or enter exact coordinates.';return;}
+      q('lat').value=result.latitude.toFixed(7);q('lon').value=result.longitude.toFixed(7);preview();
+      q('status').textContent=(result.source==='center'?'Map center extracted (approximate).':'GPS coordinates extracted.')+' Preview and confirm the restaurant location, then save.';
+    }catch(e){if(current())q('status').textContent=e.message||'Could not extract location. Enter coordinates manually.';}
+    finally{if(current())busy(false);}
+  };
   q('current').onclick=()=>{
     if(!navigator.geolocation||!window.isSecureContext){q('status').textContent='GPS unavailable. Enter coordinates manually.';return;}
-    q('current').disabled=q('save').disabled=true;q('status').textContent='Getting precise location…';
-    const done=()=>{if(current())q('current').disabled=q('save').disabled=false;};
-    navigator.geolocation.getCurrentPosition(p=>{if(!current())return;done();if(p.coords.accuracy>50){q('status').textContent='Current location is too inaccurate. Retry outdoors or enter exact coordinates.';return;}q('lat').value=p.coords.latitude.toFixed(7);q('lon').value=p.coords.longitude.toFixed(7);q('status').textContent='Coordinates captured (accuracy '+Math.round(p.coords.accuracy)+' m). Confirm branch location before saving.';},e=>{if(current()){done();q('status').textContent='Location unavailable. Allow precise GPS or enter coordinates manually.';}},{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+    busy(true);q('status').textContent='Getting precise location…';
+    const done=()=>{if(current())busy(false);};
+    navigator.geolocation.getCurrentPosition(p=>{if(!current())return;done();if(p.coords.accuracy>50){q('status').textContent='Current location is too inaccurate. Retry outdoors or enter exact coordinates.';return;}q('lat').value=p.coords.latitude.toFixed(7);q('lon').value=p.coords.longitude.toFixed(7);preview();q('status').textContent='Coordinates captured (accuracy '+Math.round(p.coords.accuracy)+' m). Confirm branch location before saving.';},e=>{if(current()){done();q('status').textContent='Location unavailable. Allow precise GPS or enter coordinates manually.';}},{enableHighAccuracy:true,maximumAge:0,timeout:15000});
   };
   q('form').onsubmit=async e=>{
    e.preventDefault();if(!current()||q('save').disabled)return;
    const on=q('enabled').checked,lat=q('lat').value===''?null:Number(q('lat').value),lon=q('lon').value===''?null:Number(q('lon').value),radius=Number(q('radius').value);
    if((lat===null)!==(lon===null)||(on&&lat===null)||(lat!==null&&(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180))||!Number.isInteger(radius)||radius<100||radius>300){q('status').textContent='Enter valid coordinates and a radius from 100 to 300 meters.';return;}
    if(on&&!enabled&&!confirm('Enable geo-fencing for '+r.name+'? Verify the branch coordinates and test at the restaurant. Off-site orders and waiter calls will be blocked.'))return;
-   q('save').disabled=q('current').disabled=true;q('status').textContent='Saving…';
+   busy(true);q('status').textContent='Saving…';
    try{
     const {data:rev,error}=await db.rpc('save_geo_order_settings',{p_restaurant_id:r.id,p_revision:revision,p_enabled:on,p_latitude:lat,p_longitude:lon,p_radius:radius});
     if(error)throw error;if(!Number.isSafeInteger(rev)||rev!==revision+1)throw Error('Settings could not be confirmed. Reopen this dialog.');
     revision=rev;enabled=on;if(current())q('status').textContent=on?'Geo-fencing enabled for this branch.':'Geo-fencing disabled for this branch.';
    }catch(err){if(current())q('status').textContent='Save failed: '+(String(err.message).includes('SETTINGS_CHANGED')?'Settings changed; close and reopen.':err.message);}
-   finally{if(current())q('save').disabled=q('current').disabled=false;}
+   finally{if(current())busy(false);}
   };
  }catch(err){if(current())q('status').textContent='Load failed: '+err.message;}
 }
