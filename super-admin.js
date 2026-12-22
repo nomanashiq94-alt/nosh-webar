@@ -792,7 +792,58 @@ $('settings-form').addEventListener('submit',async e=>{
   finally{settingsSaving=false;if(ticket===settingsRequest&&sessionEpoch===epoch)lockSettings(false);}
 });
 
+let mfaBusy=false, mfaFactorId=null;
+function resetMfaPanel(){
+  mfaFactorId=null; $('mfa-qr').removeAttribute('src'); $('mfa-secret').textContent=''; $('mfa-code').value='';
+  $('mfa-panel').hidden=true; $('login-form').hidden=false; $('mfa-form').hidden=true; $('mfa-setup').hidden=true; $('mfa-enroll').hidden=true;
+  $('mfa-factor').replaceChildren(); $('mfa-factor-label').hidden=true;
+}
+function setMfaBusy(b){mfaBusy=b;for(const id of ['mfa-enroll','mfa-verify','mfa-cancel'])$(id).disabled=b;}
+async function showMfaPanel(enrolled){
+  $('login').hidden=false; $('login-form').hidden=true; $('mfa-panel').hidden=false;
+  $('mfa-title').textContent=enrolled?'Authenticator verification':'Set up two-factor authentication';
+  $('mfa-hint').textContent=enrolled?'Open your authenticator app and enter the current six-digit code.':'Use Google Authenticator, Microsoft Authenticator or a compatible TOTP app. Scan the QR code, or use the manual key if you are on the same phone.';
+  message('Additional verification required.');
+  if(!enrolled){$('mfa-enroll').hidden=false;return;}
+  const {data,error}=await db.auth.mfa.listFactors();if(error)throw error;
+  const factors=(data.totp||[]).filter(f=>f.status==='verified');
+  if(!factors.length)throw new Error('No verified authenticator available. Sign out and retry or contact your account administrator.');
+  for(const f of factors){const o=document.createElement('option');o.value=f.id;o.textContent=f.friendly_name||'Authenticator';$('mfa-factor').append(o);}
+  $('mfa-factor-label').hidden=factors.length<2; $('mfa-form').hidden=false;
+  $('mfa-code').focus();
+}
+$('mfa-enroll').addEventListener('click',async()=>{
+ if(mfaBusy)return;setMfaBusy(true);
+ try{
+  const {data:listed,error:listError}=await db.auth.mfa.listFactors();if(listError)throw listError;
+  for(const f of listed.all||[]){if(f.factor_type==='totp'&&f.status==='unverified'){const {error}=await db.auth.mfa.unenroll({factorId:f.id});if(error)throw error;}}
+  const {data,error}=await db.auth.mfa.enroll({factorType:'totp',friendlyName:'ARMenu Super Admin',issuer:'ARMenu'});if(error)throw error;
+  mfaFactorId=data.id;
+  if(typeof data.totp?.qr_code==='string'&&data.totp.qr_code.startsWith('data:image/'))$('mfa-qr').src=data.totp.qr_code;
+  else if(typeof data.totp?.qr_code==='string'&&data.totp.qr_code.trim().startsWith('<svg'))$('mfa-qr').src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(data.totp.qr_code);
+  $('mfa-secret').textContent=data.totp?.secret||'';
+  $('mfa-setup').hidden=false;$('mfa-enroll').hidden=true;$('mfa-form').hidden=false;$('mfa-code').focus();
+  message('Scan the QR code and enter the current code.');
+ }catch(e){message(e.message||'Authenticator setup failed.');}finally{setMfaBusy(false);}
+});
+$('mfa-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(mfaBusy)return;const code=$('mfa-code').value.trim();if(!/^[0-9]{6}$/.test(code)){message('Enter a six-digit code.');return;}
+ setMfaBusy(true);message('Verifying…');
+ try{
+  const factorId=mfaFactorId||$('mfa-factor').value;
+  const {data:challenge,error:challengeError}=await db.auth.mfa.challenge({factorId});if(challengeError)throw challengeError;
+  const {error}=await db.auth.mfa.verify({factorId,challengeId:challenge.id,code});if(error)throw error;
+  $('mfa-code').value='';$('mfa-qr').removeAttribute('src');$('mfa-secret').textContent='';
+  await checkSession();
+ }catch(e){$('mfa-code').value='';message('Verification not completed. '+(e.message||'Try again.'));$('mfa-code').focus();}finally{setMfaBusy(false);}
+});
+$('mfa-cancel').addEventListener('click',async()=>{
+ if(mfaBusy)return;setMfaBusy(true);
+ try{const {error}=await db.auth.signOut({scope:'local'});if(error)throw error;await checkSession();}catch(e){message(e.message||'Could not sign out.');}finally{setMfaBusy(false);}
+});
+
 async function checkSession() {
+  resetMfaPanel();
   anReset();
   ksReset();
   owReset();
@@ -808,10 +859,20 @@ async function checkSession() {
   const { data: { user }, error } = await db.auth.getUser();
   if (seq !== epoch) return;
   if (error || !user) { $('login').hidden=false; message('Sign in with your existing admin account.'); return; }
-  const { data: admin, error: accessError } = await db.from('super_admins')
-    .select('user_id').eq('user_id', user.id).maybeSingle();
+  const { data: status, error: accessError } = await db.rpc('super_admin_mfa_status');
   if (seq !== epoch) return;
-  if (accessError || !admin) { $('login').hidden=false; message('This account is not a super admin.'); return; }
+  if (accessError || !status?.eligible) { $('login').hidden=false; message(accessError?'Unable to verify Super Admin authorization.':'This account is not a super admin.'); return; }
+  const {data: assurance,error: assuranceError}=await db.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (seq !== epoch) return;
+  if(assuranceError)throw assuranceError;
+  if(!status.enrolled||assurance?.currentLevel!=='aal2'){await showMfaPanel(status.enrolled);return;}
+  if(!status.enforced){
+    const {data:activated,error}=await db.rpc('activate_super_admin_mfa');
+    if(error||activated!==true)throw new Error('Authenticator verified, but security activation failed. Sign in again to retry.');
+  }
+  const {data:verified,error:verifyError}=await db.rpc('verify_super_admin_session');
+  if(seq!==epoch)return;
+  if(verifyError||verified!==true)throw new Error('Verified Super Admin session required.');
   onboardUser=user.id;onboardRefresh();
   $('login').hidden = true; $('dashboard').hidden = false; showView('dashboard');
   try { await refreshRestaurants(); message('Super admin connected.'); }
@@ -822,7 +883,7 @@ $('login-form').addEventListener('submit', async e => {
   const { error } = await db.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
   $('password').value = '';
   if (error) { message(error.message); return; }
-  await checkSession();
+  try{await checkSession();}catch(e){$('login').hidden=false;message(e.message||'Unable to verify login.');}
 });
 $('logout').addEventListener('click', async () => { if(onboardBusy||brandingBusy||!allowLeaveBranding())return; await db.auth.signOut(); await checkSession(); });
 $('reload').addEventListener('click', async () => { try { await refreshRestaurants(); message('List refreshed.'); } catch (e) { message(e.message); } });

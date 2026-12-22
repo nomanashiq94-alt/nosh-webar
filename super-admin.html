@@ -835,6 +835,21 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
         <label>Password <input autocomplete="current-password" id="password" required="" type="password" /></label>
         <button type="submit">Sign in</button>
       </form>
+      <div id="mfa-panel" hidden>
+        <h2 id="mfa-title">Authenticator verification</h2>
+        <p id="mfa-hint" class="hint"></p>
+        <button id="mfa-enroll" type="button" hidden>Set up Authenticator</button>
+        <div id="mfa-setup" hidden>
+          <img id="mfa-qr" alt="Scan with your authenticator app" width="200" height="200" style="display:block;margin:12px auto;background:white;padding:8px">
+          <details><summary>Manual setup key</summary><code id="mfa-secret" style="overflow-wrap:anywhere;user-select:all"></code><p class="hint">Keep this key private and save it securely offline for recovery.</p></details>
+        </div>
+        <form id="mfa-form" hidden>
+          <label id="mfa-factor-label" hidden>Authenticator <select id="mfa-factor"></select></label>
+          <label>6-digit code <input id="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>
+          <button id="mfa-verify" type="submit">Verify and continue</button>
+        </form>
+        <button id="mfa-cancel" type="button" style="margin-top:12px">Cancel / Sign out</button>
+      </div>
     </section>
 
     <div hidden="" id="dashboard">
@@ -1142,7 +1157,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
   <script src="supabase-config.js"></script>
   <script src="nosh-cloud.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-  <script src="super-admin.js?v=geo-maps-2"></script>
+  <script src="super-admin.js?v=totp-1"></script>
 <script>
 (function(){
 const el=id=>document.getElementById('ds-'+id);
