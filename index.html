@@ -568,7 +568,9 @@
         const proof=sessionStorageSafe('nosh-table-proof:'+rid+':'+num+':'+device);
         table.disabled=send.disabled=true;note.textContent='Sending…';
         try{
-          const {data,error}=await menuDb.rpc('call_waiter',{p_restaurant_id:rid,p_table:num,p_device_id:device,p_pin:pin.value||null,p_proof:proof});
+          const geo=await geoForAction(rid);
+          if(form.onsubmit!==submitCall||rid!==activeRestaurantId||!dialog.open)throw Error('Restaurant or request changed. Please reopen Call Waiter.');
+          const {data,error}=await menuDb.rpc('call_geo_waiter',{p_restaurant_id:rid,p_table:num,p_device_id:device,p_pin:pin.value||null,p_proof:proof,p_geo:geo});
           if(form.onsubmit!==submitCall)return;
           if(error)throw error;
           if(data==='sent'||data==='pending'){
@@ -577,8 +579,8 @@
             pin.value='';pin.hidden=pin.disabled=true;send.textContent='Requested';return;
           }
           if(data==='pin'||data==='invalid'){pin.hidden=pin.disabled=false;pin.required=true;pin.value='';pin.focus();}
-          note.textContent=({pin:'Enter your table PIN.',invalid:'Incorrect PIN. Try again.',closed:'Table session closed. Please ask staff.',limited:'Too many attempts. Try again in 5 minutes.',recent:'Recently called. Please wait one minute.'})[data]||'Service unavailable. Please ask staff.';
-        }catch{if(form.onsubmit===submitCall)note.textContent='Could not confirm. Please retry.';}
+          note.textContent=geoMessages[data]||({pin:'Enter your table PIN.',invalid:'Incorrect PIN. Try again.',closed:'Table session closed. Please ask staff.',limited:'Too many attempts. Try again in 5 minutes.',recent:'Recently called. Please wait one minute.'})[data]||'Service unavailable. Please ask staff.';
+        }catch(err){if(form.onsubmit===submitCall)note.textContent=err.message||'Could not confirm. Please retry.';}
         if(form.onsubmit===submitCall)table.disabled=send.disabled=false;
       };
       dialog.showModal();
@@ -919,6 +921,23 @@
       }, 300);
     }
 
+    const geoMessages={
+      LOCATION_REQUIRED:'Allow precise location access and try again.',
+      LOCATION_INVALID:'Location could not be verified. Please retry.',
+      LOCATION_STALE:'Location expired. Please try again.',
+      LOCATION_INACCURATE:'GPS accuracy is too low or you are close to the boundary. Move closer to the restaurant or ask staff for help.',
+      LOCATION_OUTSIDE:'You are outside the restaurant ordering area. Please visit the restaurant to place orders or call a waiter.'
+    };
+    async function geoForAction(rid){
+      const {data,error}=await menuDb.rpc('get_geo_order_required',{p_restaurant_id:rid});
+      if(error||typeof data!=='boolean')throw Error('Location settings unavailable. Please try again.');
+      if(!data)return null;
+      if(!navigator.geolocation||!window.isSecureContext)throw Error('GPS is unavailable. Open the menu in a secure browser.');
+      return new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(position=>{
+        const {latitude,longitude,accuracy}=position.coords;
+        resolve({latitude,longitude,accuracy,timestamp:position.timestamp});
+      },err=>reject(Error(err.code===1?geoMessages.LOCATION_REQUIRED:err.code===3?'Location check timed out. Please retry with precise location enabled.':'GPS unavailable. Enable location and try again.')),{enableHighAccuracy:true,maximumAge:0,timeout:15000}));
+    }
     let checkoutSecure=null, checkoutPinRequired=false;
     const securePilot=()=>checkoutSecure===true;
     async function refreshCheckoutMode(){
@@ -1052,10 +1071,14 @@ const args={
   p_expected_total: order.total
 };
 let receipt,error;
+const geo=await geoForAction(restaurantId);
+if(restaurantId!==window.NOSH_ACTIVE_RESTAURANT?.id||document.getElementById('checkout-modal').classList.contains('hidden'))throw Error('Checkout changed. Please reopen checkout.');
+if(geo&&!securePilot()){checkoutSecure=true;throw Error('Security settings changed. Complete verification and retry.');}
 if(securePilot()){
+  if(!tsToken)throw Error('Security verification expired. Please verify again.');
   const token=tsToken;tsToken='';
-  const result=await menuDb.functions.invoke('secure-order',{body:{...args,p_device_id:deviceId(),p_pin:checkoutPinRequired&&tablePin?tablePin:null,p_session_token:checkoutPinRequired?sessionProof:null,turnstile_token:token}});
-  if(result.error){let code='';try{code=(await result.error.context.json()).error;}catch{};if(["TABLE_PIN_REQUIRED","TABLE_PIN_INVALID","TABLE_SESSION_UNAVAILABLE"].includes(code)){try{sessionStorage.removeItem(sessionKey);}catch{} document.getElementById("table-pin").value="";syncTablePinPanel();}throw new Error(({TABLE_PIN_REQUIRED:'Ask your waiter for the table PIN.',TABLE_PIN_INVALID:'Incorrect table PIN. Please check with your waiter.',TABLE_SESSION_UNAVAILABLE:'Table session closed or expired. Ask your waiter to open it.',TABLE_PIN_RATE_LIMIT:'Too many PIN attempts. Please wait five minutes.',ORDER_RATE_LIMIT:'Too many orders. Please wait before trying again.',VERIFICATION_FAILED:'Security verification failed. Please try again.',VERIFICATION_REQUIRED:'Please verify again.',SECURITY_UNAVAILABLE:'Security service temporarily unavailable.',ORDER_REJECTED:'Order rejected. Please check your basket and details.'})[code]||'Secure checkout unavailable. Please try again.');}
+  const result=await menuDb.functions.invoke('secure-order',{body:{...args,p_device_id:deviceId(),p_pin:checkoutPinRequired&&tablePin?tablePin:null,p_session_token:checkoutPinRequired?sessionProof:null,turnstile_token:token,p_geo:geo}});
+  if(result.error){let code='';try{code=(await result.error.context.json()).error;}catch{};if(["TABLE_PIN_REQUIRED","TABLE_PIN_INVALID","TABLE_SESSION_UNAVAILABLE"].includes(code)){try{sessionStorage.removeItem(sessionKey);}catch{} document.getElementById("table-pin").value="";syncTablePinPanel();}throw new Error(geoMessages[code]||({TABLE_PIN_REQUIRED:'Ask your waiter for the table PIN.',TABLE_PIN_INVALID:'Incorrect table PIN. Please check with your waiter.',TABLE_SESSION_UNAVAILABLE:'Table session closed or expired. Ask your waiter to open it.',TABLE_PIN_RATE_LIMIT:'Too many PIN attempts. Please wait five minutes.',ORDER_RATE_LIMIT:'Too many orders. Please wait before trying again.',VERIFICATION_FAILED:'Security verification failed. Please try again.',VERIFICATION_REQUIRED:'Please verify again.',SECURITY_UNAVAILABLE:'Security service temporarily unavailable.',ORDER_REJECTED:'Order rejected. Please check your basket and details.'})[code]||'Secure checkout unavailable. Please try again.');}
   receipt=result.data?.receipt;if(!receipt||receipt.id!==order.id)throw new Error('Order receipt unavailable. Please retry.');
   if(typeof result.data?.session_token==='string'&&/^[0-9a-f]{64}$/.test(result.data.session_token)){try{sessionStorage.setItem(sessionKey,result.data.session_token);}catch{}}
 }else{({data:receipt,error}=await menuDb.rpc('place_restaurant_order',args));}

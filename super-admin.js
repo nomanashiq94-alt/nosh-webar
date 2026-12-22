@@ -165,6 +165,7 @@ async function refreshRestaurants() {
     settings.addEventListener('click', () => openSettings(r));
     const copy = document.createElement('button'); copy.type='button'; copy.textContent='Copy menu link'; copy.onclick=async()=>{const url=new URL('./',location.href);url.searchParams.set('restaurant',r.slug);try{await navigator.clipboard.writeText(url.href);message('Menu link copied.');}catch{message(url.href);}};
     const security=document.createElement('button');security.type='button';security.textContent='Order security';security.onclick=()=>openOrderSecurity(r);
+    const geo=document.createElement('button');geo.type='button';geo.textContent='Geo-fencing';geo.onclick=()=>openGeoSecurity(r);
     const openMenu=document.createElement('a');openMenu.className='restaurant-edit';openMenu.textContent='Open menu';const menuUrl=new URL('./',location.href);menuUrl.searchParams.set('restaurant',r.slug);openMenu.href=menuUrl.href;openMenu.target='_blank';openMenu.rel='noopener noreferrer';
     const qr=document.createElement('button');qr.type='button';qr.textContent='QR card';qr.onclick=()=>openRestaurantQR(r,menuUrl.href);
     const pkg=document.createElement('button');pkg.type='button';pkg.textContent='Package Management';pkg.onclick=()=>openPackageManagement(r);
@@ -179,7 +180,7 @@ async function refreshRestaurants() {
       slugEdit.disabled=true;
       try{const {data,error}=await db.from('restaurants').update({slug:next}).eq('id',r.id).eq('slug',r.slug).select('id').single();if(error||!data)throw error||Error('Restaurant changed; refresh and retry.');await refreshRestaurants();message('URL slug updated. Old QR links remain valid.');}catch(e){message(e.message||'Slug update failed.');}finally{slugEdit.disabled=false;}
     };
-    li.append(strong, small, edit, manage, subscription, payments, settings, slugEdit, security, copy, openMenu,qr,pkg); list.append(li);
+    li.append(strong, small, edit, manage, subscription, payments, settings, slugEdit, security, geo, copy, openMenu,qr,pkg); list.append(li);
   }
   filterRestaurants();
   await refreshBillingOverview(data || [],Promise.resolve(billing),sessionEpoch);
@@ -1080,6 +1081,46 @@ function anCsvCell(v){let s=v==null?'':String(v);if(typeof v==='string'&&/^[\s\u
 $('an-export').onclick=()=>{if(!anExport)return;const {r,start,end,id,tab}=anExport;const rows=[['Report',tab],['Start',start],['End',end],['Restaurant',id?$('an-restaurant').selectedOptions[0].textContent:'All restaurants']];const scalars=Object.entries(r).filter(([k,v])=>v==null||['string','number','boolean'].includes(typeof v));rows.push([],['Metric','Value'],...scalars);for(const [key,items] of Object.entries(r)){if(!Array.isArray(items)||!items.length)continue;const keys=[...new Set(items.flatMap(x=>Object.keys(x)))].filter(k=>!['logo_url'].includes(k));rows.push([],[key],keys,...items.map(x=>keys.map(k=>typeof x[k]==='object'&&x[k]!=null?JSON.stringify(x[k]):x[k])));}const blob=new Blob(['\uFEFF'+rows.map(row=>row.map(anCsvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=tab+'-'+start+'-'+end+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $('an-refresh').onclick=anLoad;
 for(const id of ['an-start','an-end','an-restaurant'])$(id).addEventListener('change',()=>{if(id!=='an-restaurant')$('an-period').value='custom';anReset();$('an-status').textContent='Filters changed. Select Load report.';});
+
+
+// Per-branch location-based order protection.
+let geoDialog=null;
+async function openGeoSecurity(r){
+ if(geoDialog)geoDialog.remove();
+ const d=document.createElement('dialog');geoDialog=d;const sessionEpoch=epoch;
+ d.style.cssText='max-width:min(92vw,480px);width:100%;padding:24px;border-radius:16px;background:Canvas;color:CanvasText;border:1px solid GrayText';
+ d.innerHTML='<h2>Geo-fencing</h2><p id="geo-name"></p><p id="geo-status" role="status">Loading…</p><form id="geo-form" hidden><label><input type="checkbox" id="geo-enabled"> Enable location-based ordering</label><p class="hint">Customers can browse from anywhere. Orders and waiter calls require a fresh GPS fix when enabled. Secure checkout (Turnstile) is also required; existing table PIN settings are unchanged.</p><label>Restaurant latitude<input id="geo-lat" type="number" min="-90" max="90" step="any" placeholder="31.5204"></label><label>Restaurant longitude<input id="geo-lon" type="number" min="-180" max="180" step="any" placeholder="74.3587"></label><button type="button" id="geo-current">Use current location</button><p class="hint">Only use your current location while physically at this branch. Otherwise enter its exact GPS coordinates from a map.</p><label>Allowed radius (meters)<input id="geo-radius" type="number" min="100" max="300" step="1" required value="150"></label><p class="hint">150 m recommended. GPS accuracy affects borderline requests. Keep table PIN enabled for stronger protection.</p><button type="submit" id="geo-save">Save geo-fencing</button></form><button type="button" id="geo-close">Close</button>';
+ document.body.append(d);const q=id=>d.querySelector('#geo-'+id);
+ const current=()=>d.isConnected&&geoDialog===d&&sessionEpoch===epoch;
+ q('name').textContent=r.name;
+ q('close').onclick=()=>d.close();d.addEventListener('close',()=>{d.remove();if(geoDialog===d)geoDialog=null;});d.showModal();
+ try{
+  const {data,error}=await db.from('restaurant_order_security').select('geo_enabled,geo_latitude,geo_longitude,geo_radius_m,revision').eq('restaurant_id',r.id).single();
+  if(!current())return;if(error||!data)throw Error(error?.message||'Security configuration missing.');
+  let revision=data.revision,enabled=data.geo_enabled;
+  q('enabled').checked=enabled;q('lat').value=data.geo_latitude??'';q('lon').value=data.geo_longitude??'';q('radius').value=data.geo_radius_m;
+  q('form').hidden=false;q('status').textContent='Settings loaded.';
+  q('current').onclick=()=>{
+    if(!navigator.geolocation||!window.isSecureContext){q('status').textContent='GPS unavailable. Enter coordinates manually.';return;}
+    q('current').disabled=q('save').disabled=true;q('status').textContent='Getting precise location…';
+    const done=()=>{if(current())q('current').disabled=q('save').disabled=false;};
+    navigator.geolocation.getCurrentPosition(p=>{if(!current())return;done();if(p.coords.accuracy>50){q('status').textContent='Current location is too inaccurate. Retry outdoors or enter exact coordinates.';return;}q('lat').value=p.coords.latitude.toFixed(7);q('lon').value=p.coords.longitude.toFixed(7);q('status').textContent='Coordinates captured (accuracy '+Math.round(p.coords.accuracy)+' m). Confirm branch location before saving.';},e=>{if(current()){done();q('status').textContent='Location unavailable. Allow precise GPS or enter coordinates manually.';}},{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+  };
+  q('form').onsubmit=async e=>{
+   e.preventDefault();if(!current()||q('save').disabled)return;
+   const on=q('enabled').checked,lat=q('lat').value===''?null:Number(q('lat').value),lon=q('lon').value===''?null:Number(q('lon').value),radius=Number(q('radius').value);
+   if((lat===null)!==(lon===null)||(on&&lat===null)||(lat!==null&&(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180))||!Number.isInteger(radius)||radius<100||radius>300){q('status').textContent='Enter valid coordinates and a radius from 100 to 300 meters.';return;}
+   if(on&&!enabled&&!confirm('Enable geo-fencing for '+r.name+'? Verify the branch coordinates and test at the restaurant. Off-site orders and waiter calls will be blocked.'))return;
+   q('save').disabled=q('current').disabled=true;q('status').textContent='Saving…';
+   try{
+    const {data:rev,error}=await db.rpc('save_geo_order_settings',{p_restaurant_id:r.id,p_revision:revision,p_enabled:on,p_latitude:lat,p_longitude:lon,p_radius:radius});
+    if(error)throw error;if(!Number.isSafeInteger(rev)||rev!==revision+1)throw Error('Settings could not be confirmed. Reopen this dialog.');
+    revision=rev;enabled=on;if(current())q('status').textContent=on?'Geo-fencing enabled for this branch.':'Geo-fencing disabled for this branch.';
+   }catch(err){if(current())q('status').textContent='Save failed: '+(String(err.message).includes('SETTINGS_CHANGED')?'Settings changed; close and reopen.':err.message);}
+   finally{if(current())q('save').disabled=q('current').disabled=false;}
+  };
+ }catch(err){if(current())q('status').textContent='Load failed: '+err.message;}
+}
 
 // Restaurant-level security controls.
 let securityDialog=null,securityTicket=0;
