@@ -553,8 +553,7 @@
       const rid=activeRestaurantId,device=deviceId();
       table.replaceChildren(new Option('Select table',''));
       for(let n=1;n<=restaurantSettings.table_count;n++)table.add(new Option('Table '+n,n));
-      const last=sessionStorageSafe('waiter-table:'+rid);
-      if(last && Number(last)<=restaurantSettings.table_count)table.value=last;
+      table.value='';
       function sessionStorageSafe(key){try{return sessionStorage.getItem(key)}catch{return null}}
       function resetCall(){
         pin.hidden=pin.disabled=true;pin.value='';note.textContent='';send.disabled=false;send.textContent='Send request';
@@ -565,6 +564,10 @@
         e.preventDefault();
         if(send.disabled||!orderingAllowed()||rid!==activeRestaurantId)return;
         const num=Number(table.value);
+        if(!Number.isInteger(num)||num<1||num>restaurantSettings.table_count){
+          note.textContent='Please select your table.';
+          table.focus();return;
+        }
         const proof=sessionStorageSafe('nosh-table-proof:'+rid+':'+num+':'+device);
         table.disabled=send.disabled=true;note.textContent='Sending…';
         try{
@@ -574,7 +577,6 @@
           if(form.onsubmit!==submitCall)return;
           if(error)throw error;
           if(data==='sent'||data==='pending'){
-            try{sessionStorage.setItem('waiter-table:'+rid,String(num))}catch{}
             note.textContent='Table '+num+(data==='sent'?' · Waiter requested.':' · A request is already pending.');
             pin.value='';pin.hidden=pin.disabled=true;send.textContent='Requested';return;
           }
